@@ -63,7 +63,7 @@ Maven 多模块单体——oryxos-tool（契约+实现）/ oryxos-core（审计�
 
 **Goal**: frontmatter `sandbox:` 段覆写全局档位与限额；非法值告警回落
 
-- [ ] T014 [P] [US2] frontmatter 解析：AgentProfile（或其解析处）加可选 `sandbox.backend` + `sandbox.docker.{memory,cpus}`；非法档位值→加载 WARN + 回落全局（EC-4 口径：不静默、不阻断其它 Agent）；单测覆盖合法/非法/缺省三态
+- [ ] T014 [P] [US2] frontmatter 解析：AgentProfile（或其解析处）加可选 `sandbox.backend`、`sandbox.memory`、`sandbox.cpus`（三字段直接置于 sandbox 映射内）；非法档位值→加载 WARN + 继承全局档位（EC-4 口径：不静默、不阻断其它 Agent）；单测覆盖合法/非法/缺省三态
 - [ ] T015 [US2] 生效配置收敛（D8）：`EffectiveSandboxConfig resolve(global, agent)`——frontmatter 覆写优先、未配继承全局；DockerRunSpec 接收生效配置（T010 装配点改为按 Agent 解析后传入）；单测钉死收敛优先级
 - [ ] T016 [US2] 契约测试补充 SC-007（审计按 backend 筛选含容器 ID）、SC-008（两 Agent 同命令宿主/容器两种发行版）
 

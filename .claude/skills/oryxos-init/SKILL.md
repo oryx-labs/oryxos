@@ -1,191 +1,67 @@
 ---
 name: oryxos-init
 description: >-
-  初始化 OryxOS（或同类 JDK 21 + Spring Boot 3.x 企业级单体）的工程地基：Maven 多模块骨架、
-  结构化日志、Actuator + Prometheus 监控、Spring MVC + 虚拟线程、springdoc OpenAPI、
-  统一响应体与全局异常/错误码、Google 格式 + 阿里编码规约（Spotless + 阿里 P3C + Checkstyle）、
-  代码安全检查（SpotBugs + Find Security Bugs + PMD + OWASP Dependency-Check），以及 CI 与 pre-commit。
-  当用户要「初始化项目 / 搭工程骨架 / 起脚手架 / 加日志监控 / 加开发规范 / 加代码安全检查」时使用。
+  审计、规划、补齐并验证当前 OryxOS 的工程地基：Java 21、Spring Boot、Maven 多模块、
+  结构化日志与 trace、Actuator/Prometheus、Spring MVC、OpenAPI、API 契约、
+  Java 质量门禁、安全扫描与 CI。本 Skill 面向已有 OryxOS 仓库的安全演进；当用户要初始化、
+  加固或统一日志、监控、HTTP、API、Java 规范、代码安全检查和研发门禁时使用。它不实现 Agent 业务能力。
 ---
 
-# OryxOS 项目初始化 Skill
+# OryxOS 工程地基 Skill
 
-把"工程地基"一次性、标准化地装好——业务逻辑（五大核心能力）不在本 skill 范围内。
+将工程地基固化为可重复执行的流程。先识别仓库真实状态，再只补缺口；不要把“初始化”理解为重建已有项目。
 
-## 什么时候用
+## 目标与边界
 
-- 新建 OryxOS 仓库、或给空仓库起工程骨架时
-- 要给项目补齐日志 / 监控 / API 规范 / 开发规范 / 安全检查时
-- 任何 JDK 21 + Spring Boot 3.x 的企业级单体，想一次到位地装好工程地基时
+- 目标：让 OryxOS 的运行时基础设施、工程规范和机器门禁有一个一致、可验证的基线。
+- 范围：日志、追踪、监控、健康检查、HTTP 服务、API 契约、格式化、静态分析、依赖/密钥/镜像安全、CI 与开发者工作流。
+- 不实现 Provider、ReAct、Memory、Tool、Channel、管理台等业务能力；这些继续按 Spec-Kit 特性开发。
+- 不在没有明确授权时修改文件、安装工具、执行耗时构建、创建提交或发布外部状态。
 
-## 不做什么（边界）
+当前项目基线与已有能力见 [references/current-baseline.md](references/current-baseline.md)。根 `pom.xml` 是版本、模块与 Maven 门禁的唯一事实来源；任何旧文档或旧 Skill 与它冲突时，都应报告漂移而不是覆盖 POM。
 
-- 不实现五大核心能力（Provider / ReAct / Memory / Tool / Web）——那是业务模块，走 Spec-Kit 的 user story 拆解
-- 不硬编码任何密钥 / token / API key——一律用环境变量占位（`${ENV_VAR}`）
-- 不替换已存在的业务代码；只新增基础设施与配置
+## 工作模式
 
-## 前置约定（来自 OryxOS constitution）
+根据请求选择最小模式；用户未指定时先用 `audit`。
 
-实施前确认这些硬约束，写进配置：
-- JDK 21、Spring Boot 3.x、Maven 多模块、单二进制（fat JAR）部署
-- HTTP 层用 Spring MVC + Java 21 虚拟线程（不引入响应式）
-- 持久化 SQLite + Spring Data JPA；长期记忆走 MEMORY.md（本 skill 只配数据源，不建业务表）
-- 审计表 `tool_invocations` / `llm_calls` 的建表脚本预留位（day one 落库）
-- 代码必须过 Google 格式 + 阿里编码规约 + 安全扫描，才能合并
+| 模式 | 允许的动作 | 输出 |
+| --- | --- | --- |
+| `audit` | 只读检查 | 已具备、缺口、文档漂移、风险和证据位置 |
+| `plan` | 只读检查与设计 | 按优先级排列的文件级改造计划、验证方式与风险 |
+| `apply` | 仅在用户明确要求后修改 | 最小补丁；不覆盖无关或未提交改动 |
+| `verify` | 运行已约定的检查 | 检查结果、失败原因、未执行项和后续建议 |
 
----
+`bootstrap` 只用于真正空白的新仓库；当前 OryxOS 应使用 `retrofit`，即先审计再补齐。无论模式如何，不自动创建 Git commit。
 
-## 初始化步骤（按顺序执行，每步完成后 `git commit`）
+## 每次执行的流程
 
-### 0. 确认参数
-向用户确认：`groupId`、根 `artifactId`、模块清单（默认 OryxOS 9 模块）、端口（默认 8080）、JDK（21）。
+1. **保护现场。** 读取 Git 状态和仓库指引，列出已有未提交改动；只读模式绝不修改，`apply` 模式不得覆盖或清理无关改动。
+2. **确认真实基线。** 优先读取根 `pom.xml`、constitution、启动配置、日志配置、质量规则、CI 与本地钩子。不要根据旧模块数量、旧版本描述或 README 猜测。
+3. **做地基盘点。** 覆盖运行时、可观测性、HTTP/API、质量、安全、交付六个维度。对每一项给出“已有 / 缺失 / 配置存在但未验证 / 文档漂移”之一，并附文件证据。
+4. **只规划或补齐缺口。** 优先修正同一事实在 POM、constitution、AI 指引、开发者文档和 CI 中不一致的问题；已有实现只做必要收敛，不重搭模块或平移业务代码。
+5. **分层验证。** 先跑快速、离线或本地质量检查；再按需要运行依赖漏洞、密钥、镜像、集成与部署检查。清楚说明哪些检查因时间、网络、工具或用户选择而未运行。
+6. **交付可审计结果。** 总结改动、验证命令及其结果、仍存风险和下一步。只有地基通过验收，才建议开始新的业务能力实现。
 
-### 1. Maven 多模块骨架
-建父 `pom.xml`（packaging=pom，统一版本管理）+ 9 个子模块：
-`oryxos-core`、`oryxos-provider`、`oryxos-memory`、`oryxos-tool`、`oryxos-web`、
-`oryxos-storage`、`oryxos-boot`、`oryxos-cli`、`oryxos-channel-cli`。
-`oryxos-boot` 为启动模块（含 `main`），打 fat JAR。
+## 关键决策规则
 
-### 2. 基础依赖与版本管理（父 pom `dependencyManagement` / `pluginManagement`）
-固定 Spring Boot BOM、Spring AI Alibaba BOM、SQLite JDBC、Picocli、SnakeYAML、
-logstash-logback-encoder、springdoc 等版本。**具体版本号以实施时最新稳定版为准，先锁定再开发。**
+- **幂等：** 重跑不得重复添加模块、插件、端点或规则；先检测后添加。
+- **最小权限：** Actuator、Swagger/OpenAPI、OTLP 等管理面默认遵守当前仓库的最小暴露策略；不能为方便调试而向网络默认开放。
+- **安全不降级：** 不因修复构建而关闭质量/安全门禁或扩大 suppressions；确有误报时记录理由、范围、失效时间和复核方式。
+- **规范分层：** Google 格式由 Spotless/google-java-format 自动修复；Checkstyle 和 PMD 负责可机器验证的规则；SpotBugs/FindSecBugs 负责缺陷与安全信号。不要重新引入与当前 PMD 7 基线不兼容的 P3C 依赖。
+- **API 演进：** 保留 `/api/v1`、统一响应与异常映射的既有契约。新增外部可用端点必须定义输入校验、HTTP 状态码、错误体、分页/上限、鉴权和幂等需求；SSE 的流前失败用 JSON 错误，流开始后的失败使用流事件。
+- **可观测性：** Agent 请求的 `traceId` 必须可关联日志、LLM/Tool 审计和面向调用方的结果；不得把密钥、完整 Prompt 或敏感工具参数直接写入日志、指标标签或错误响应。
 
-### 3. 日志（结构化）
-`oryxos-boot/src/main/resources/logback-spring.xml`：
-- 开发环境：彩色 console pattern
-- 生产环境（profile=prod）：JSON 输出（`LogstashEncoder`），带 `traceId`（MDC）
-- 统一通过 SLF4J 打日志，禁止 `System.out`
+## 验收标准
 
-### 4. 监控（Actuator + Micrometer + Prometheus）
-依赖：`spring-boot-starter-actuator`、`micrometer-registry-prometheus`。
-`application.yaml`：
-```yaml
-management:
-  endpoints.web.exposure.include: health,info,prometheus,metrics
-  endpoint.health.probes.enabled: true
-  metrics.tags.application: oryxos
-```
-暴露 `/actuator/health`、`/actuator/info`、`/actuator/prometheus`。
+完成一次地基 `apply` 后，至少达到以下状态：
 
-### 5. HTTP Server（Spring MVC + 虚拟线程）
-依赖：`spring-boot-starter-web`。`application.yaml`：
-```yaml
-server.port: 8080
-spring.threads.virtual.enabled: true   # JDK 21 虚拟线程，单机扛高并发
-```
+- 版本、模块、数据库迁移与质量插件均以根 POM 为准，关联文档无已知矛盾。
+- 生产结构化日志、健康探针、Prometheus 指标、HTTP 优雅停机和受控 API 文档配置均有配置和测试证据。
+- Java 格式、Checkstyle、PMD、SpotBugs/FindSecBugs、单元测试与覆盖率门禁进入 `mvn verify` 或现有 CI 对应作业。
+- 依赖漏洞、密钥、CodeQL、容器扫描和 SBOM 由明确的 CI 作业覆盖；若本地默认跳过漏洞扫描，文档必须明确其 CI 门禁位置。
+- 运行 `verify` 的结果可复现；失败不能用删除检查或无限放宽阈值来“通过”。
 
-### 6. API 规范（OpenAPI + 统一响应 / 错误码）
-- 依赖：`springdoc-openapi-starter-webmvc-ui`（Swagger UI 在 `/swagger-ui.html`，spec 在 `/v3/api-docs`）
-- 在 `oryxos-web` 建：
-  - `ApiResponse<T>`：统一响应体（`code` / `message` / `data` / `timestamp`）
-  - `GlobalExceptionHandler`（`@RestControllerAdvice`）：异常 → 标准 JSON 错误（`errorCode` / `message` / `timestamp`），覆盖 400 / 404 / 500 / 503
-  - REST 约定：资源名词复数、`/api/v1` 前缀、合理 HTTP 状态码
+## 何时读取参考
 
-### 7. 开发规范（Google 格式 + 阿里编码规约，两层互补）
-
-职责分开，互不冲突：
-- **格式层 — Google**：Spotless + google-java-format，管缩进、import 顺序、空白、换行——`apply` 一键自动修。
-- **编码规约层 — 阿里巴巴 Java 开发手册**：通过 **P3C（p3c-pmd ruleset）** 落地，管命名、并发、异常处理、集合、OOP、日志、SQL 等"怎么写才对"的规约。
-- **兜底 — Checkstyle**（`google_checks.xml`）+ 根目录 `.editorconfig`。
-
-**格式：Spotless + google-java-format**
-```xml
-<plugin>
-  <groupId>com.diffplug.spotless</groupId>
-  <artifactId>spotless-maven-plugin</artifactId>
-  <version>${spotless.version}</version>
-  <configuration>
-    <java>
-      <googleJavaFormat><style>GOOGLE</style></googleJavaFormat>
-      <removeUnusedImports/>
-      <importOrder/>
-    </java>
-  </configuration>
-  <executions><execution><goals><goal>check</goal></goals></execution></executions>
-</plugin>
-```
-
-**编码规约：阿里 P3C（挂在 PMD 上）**
-```xml
-<plugin>
-  <groupId>org.apache.maven.plugins</groupId>
-  <artifactId>maven-pmd-plugin</artifactId>
-  <version>${pmd.version}</version>
-  <configuration>
-    <rulesets>
-      <ruleset>rulesets/java/ali-pmd.xml</ruleset>     <!-- 阿里 P3C 规约 -->
-      <ruleset>rulesets/java/ali-concurrent.xml</ruleset>
-      <ruleset>rulesets/java/ali-exception.xml</ruleset>
-    </rulesets>
-  </configuration>
-  <dependencies>
-    <dependency>
-      <groupId>com.alibaba.p3c</groupId>
-      <artifactId>p3c-pmd</artifactId>
-      <version>${p3c.version}</version>
-    </dependency>
-  </dependencies>
-  <executions><execution><goals><goal>check</goal></goals></execution></executions>
-</plugin>
-```
-
-> 分工原则：**Google 管「长什么样」（格式），阿里管「怎么写才对」（规约）**，两者职责不同、可并存。
-> 若个别风格规则冲突，以 google-java-format 为准（因为它能自动修，省争论）。开发者本地可装
-> 「阿里巴巴 Java 编码规约」IDEA/VS Code 插件，写代码时即时提示。
-
-### 8. 代码安全检查
-父 pom 加四件套：
-- **SpotBugs** + **Find Security Bugs**（findsecbugs 插件，覆盖 OWASP Top 10：SQL 注入、XSS、路径穿越、弱加密、XXE、不安全反序列化等）
-- **PMD**（源码层规则）
-- **OWASP Dependency-Check**（`dependency-check-maven`，扫第三方依赖已知 CVE，设 `failBuildOnCVSS`）
-
-```xml
-<plugin>
-  <groupId>com.github.spotbugs</groupId>
-  <artifactId>spotbugs-maven-plugin</artifactId>
-  <version>${spotbugs.version}</version>
-  <configuration>
-    <effort>Max</effort><threshold>Low</threshold>
-    <plugins><plugin>
-      <groupId>com.h3xstream.findsecbugs</groupId>
-      <artifactId>findsecbugs-plugin</artifactId>
-      <version>${findsecbugs.version}</version>
-    </plugin></plugins>
-  </configuration>
-</plugin>
-```
-
-### 9. CI + pre-commit
-- **pre-commit**（本地）：提交前跑 `mvn spotless:check`（或 `spotless:apply`）+ 快速 SpotBugs
-- **CI**（GitHub Actions）：`mvn verify` 串起 spotless:check → checkstyle → spotbugs → pmd → dependency-check；任一不过则红，禁止合并
-
-### 10. 验证
-- `mvn clean verify` 全绿
-- `mvn -pl oryxos-boot spring-boot:run` 起得来
-- 访问 `/actuator/health`（UP）、`/actuator/prometheus`（有指标）、`/swagger-ui.html`（能打开）
-- 故意写一行不规范代码 → `spotless:check` 报错；故意引一个有 CVE 的旧依赖 → depcheck 报警
-
----
-
-## 检查清单（Definition of Done）
-
-- [ ] 9 个 Maven 模块骨架建好，`mvn clean package` 出 fat JAR
-- [ ] 结构化日志（prod 为 JSON，含 traceId），无 `System.out`
-- [ ] `/actuator/health` `/info` `/prometheus` 可访问
-- [ ] 虚拟线程开启（`spring.threads.virtual.enabled=true`）
-- [ ] springdoc：`/swagger-ui.html` 可打开，统一 `ApiResponse` + `GlobalExceptionHandler` 就位
-- [ ] Spotless（Google 格式）+ 阿里 P3C（编码规约）+ Checkstyle + `.editorconfig` 全部生效
-- [ ] SpotBugs + Find Security Bugs + PMD + OWASP Dependency-Check 接入 `mvn verify`
-- [ ] pre-commit + CI 跑通，任一检查失败即阻断
-- [ ] 敏感配置全用 `${ENV_VAR}` 占位，无明文密钥
-
----
-
-## 与 constitution / Spec-Kit 的分工
-
-- **本 skill**：把上面这套工程地基"装上"（一次性、可复用、跨模块）
-- **constitution**：把硬约束"钉死"（JDK 21、Google 规范、必须过安全扫描、Spring AI 只用一半…），让 AI 每次都遵守
-- **CI + pre-commit**：把检查"强制执行"（机器把关，不靠人自觉）
-- **Spec-Kit user story**：地基起好后，再按五大核心能力逐个开发
-
-> 版本号、插件坐标、`google_checks.xml` 路径等以实施时官方文档为准；本 skill 给的是流程与配置骨架，不锁死具体版本。
+- 做 `audit`、`plan`、`apply` 或 `verify` 时，读取 [当前工程基线](references/current-baseline.md)。
+- 当涉及 API 设计、监控指标、扫描策略或开发规范的具体取舍时，再读取其中对应小节；不必预载无关内容。

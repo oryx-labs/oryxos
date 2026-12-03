@@ -103,8 +103,10 @@ public class ShellTools {
       @ToolParam(description = "要执行的、已在白名单中的可执行文件") String executable,
       @ToolParam(description = "传给可执行文件的独立参数数组，不支持 shell 语法") List<String> arguments) {
     String commandExecutable = requireExecutable(executable);
-    List<String> command = command(commandExecutable, arguments);
     sandbox.enforce(new SandboxAction(ActionType.SHELL_COMMAND, commandExecutable));
+    // L3 脚本边界：解释器只能跑当前 Agent 自己 scripts/ 下的脚本（沙箱只管可执行文件，管不到脚本路径）
+    List<String> command =
+        command(commandExecutable, AgentScriptBoundary.bind(storage, commandExecutable, arguments));
     try {
       ShellOutput output = prepareOutput();
       try {

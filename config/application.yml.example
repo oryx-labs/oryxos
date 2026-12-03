@@ -149,6 +149,22 @@ oryxos:
   # ORYXOS_ROOT（或 -Doryxos.root=）——设一个环境变量两边都认。改根后无需动 file.allowed_paths：
   # 运行时会把该根自动纳入文件白名单。
   root: .oryxos
+  # Shell 执行后端（024）：保留默认 local，不自动启用 Docker。
+  # Docker 模式须显式填入可用镜像，并准备 CLI / daemon；不会静默回落 local。
+  # Agent 可在 AGENT.md 的 sandbox 映射中直接覆写 backend / memory / cpus；
+  # 不增加中间 docker 层。image / network / user 只在此全局配置。
+  sandbox:
+    execution:
+      backend: local
+      image: ""                 # backend=docker 或任一 Agent 声明 docker 时必须配置
+      memory: 512m              # Docker 内存限额，不是 Agent 的长期记忆
+      cpus: "1.0"
+      network: none
+      user: "65534:65534"
+  agent:
+    # A6：一次 Agent 调用（ReAct 全部轮次 + 工具）的整体时限，到点中断并返回 504。
+    # 0s / 负值 = 关闭；定时/IM/CLI 与 web 同口径（它们最终都走 AgentService）。
+    call-timeout: 60s
   providers:
     - name: deepseek
       api-key: ""                # ← 填入你的 DeepSeek API Key（留空启动会点名报错）

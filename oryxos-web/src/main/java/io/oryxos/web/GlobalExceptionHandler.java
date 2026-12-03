@@ -1,5 +1,6 @@
 package io.oryxos.web;
 
+import io.oryxos.core.agent.AgentTimeoutException;
 import io.oryxos.core.durable.ApprovalSuspendedException;
 import io.oryxos.core.profile.ProfileValidationException;
 import io.oryxos.core.session.SessionUpdateConflictException;
@@ -7,12 +8,12 @@ import io.oryxos.core.skill.SkillReferencedException;
 import io.oryxos.core.task.TeamTaskApprovalRequiredException;
 import io.oryxos.web.common.ApiResponse;
 import io.oryxos.web.controller.dto.SkillReferenceConflictView;
-import io.oryxos.web.error.AgentTimeoutException;
 import io.oryxos.web.error.ProviderUnavailableException;
 import io.oryxos.web.error.ResourceNotFoundException;
 import io.oryxos.web.error.ScheduleKeyAmbiguityException;
 import io.oryxos.web.error.SessionNotFoundException;
 import io.oryxos.web.security.AssetGovernanceAccessException;
+import io.oryxos.web.security.PolicyManagementAccessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -78,6 +79,15 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
         .body(ApiResponse.error(HttpStatus.NOT_FOUND.value(), ex.getMessage()));
+  }
+
+  /** 401/403 — 强制策略管理授权失败；审计已由 RbacEnforcer 记录。 */
+  @ExceptionHandler(PolicyManagementAccessException.class)
+  public ResponseEntity<ApiResponse<Void>> handlePolicyManagementDenied(
+      PolicyManagementAccessException ex) {
+    return ResponseEntity.status(ex.statusCode())
+        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+        .body(ApiResponse.error(ex.statusCode(), ex.getMessage()));
   }
 
   /** 403 — 资产治理或授权决策拒绝（041）。理由来自 {@code AuthorizationService.decide}，不另写权限矩阵。 */

@@ -652,7 +652,7 @@ session list
 
 ## 10. 项目工程结构
 
-OryxOS 是 Maven 多模块项目，由 14 个模块组成：
+OryxOS 是 Maven 多模块项目，由 29 个模块组成：
 
 | 模块名 | 职责 |
 |--------|------|
@@ -661,11 +661,26 @@ OryxOS 是 Maven 多模块项目，由 14 个模块组成：
 | `oryxos-provider` | 核心能力一：`ProviderService`、Function Calling 适配、Provider 配置（provider name 到 `ChatModel` 显式映射） |
 | `oryxos-memory` | 核心能力三：`MemoryService` 统一门面、`LongTermMemory`、`MemoryTools`（`save_memory` / `recall_memory`） |
 | `oryxos-knowledge` | 知识库（014）：内置本地后端 `LocalKnowledgeBackend`（知识标准操作契约的第一个插件）、解析/切分/向量化索引流水线（两段式 + 双缓冲）、双路召回 + RRF 融合检索、`ChunkStore` 可插拔向量存储（默认 SQLite）、`KnowledgeTools`（`retrieve_knowledge`）。契约与绑定服务在 `oryxos-core/knowledge/`（依赖倒置），依赖 core + storage |
-| `oryxos-tool` | 核心能力四：内置 Tool（`FileTools`、`ShellTools`、`HttpTools`、`NotifyTools`）、`McpClientService`、`McpToolAdapter`、`ToolRegistry`、`Sandbox` 接口 + `WhitelistSandbox` 实现、`NotifyChannelAdapter` 接口 + `WebhookNotifyAdapter` 实现（三合一模块） |
+| `oryxos-tool` | 核心能力四：内置 Tool（`FileTools`、`ShellTools`、`HttpTools`、`NotifyTools`）、`McpClientService`、`McpToolAdapter`、`ToolRegistry`、`Sandbox` 接口 + `WhitelistSandbox` 实现、`NotifyChannelAdapter` 接口 + webhook/feishu/wecom/dingtalk/email 等实现（三合一模块） |
 | `oryxos-channel-cli` | CLI Channel：`CliChannel`、`oryxos chat` 命令实现 |
 | `oryxos-channel-feishu` | 飞书 IM 入站渠道（017）：官方 `oapi-sdk` 长连接接收 `im.message.receive_v1` 事件（免公网回调、免验签）、`FeishuEventNormalizer`（@ 机器人判定与剥离、非文本识别）、`FeishuMessageSender`（出站过沙箱白名单、超长分段、reply 引用原消息）、`FeishuChannelAdapter`（连接生命周期与自动重连状态）。入站渠道契约（`InboundChannelAdapter`/`InboundMessage`）与共享编排（`InboundMessageService`：去重/路由/私聊群聊分流/审计）、配置热更（`ChannelConfigLoader`/`ChannelAdminService`，`.oryxos/channels.yaml`）在 `oryxos-core/channel/`（依赖倒置）；新增 IM 渠道只加适配器模块，契约行为由参数化测试集（桩档 + 飞书档）钉死 |
 | `oryxos-channel-wecom` | 企微智能机器人入站渠道（对称飞书）：`WeComWsClient` 长连接收消息（免公网回调）、`WeComEventNormalizer`（@ 判定/剥离）、`WeComMessageSender`（出站过沙箱、分段）、`WeComChannelAdapter`（连接生命周期与自动重连）。契约与共享编排同飞书，复用 `oryxos-core/channel/` |
 | `oryxos-channel-dingtalk` | 钉钉机器人入站渠道（对称飞书/企微）：`DingTalkStreamClient` Stream 长连接收消息、`DingTalkEventNormalizer`（@ 判定/剥离）、`DingTalkMessageSender`（出站过沙箱、分段）、`DingTalkChannelAdapter`（断线自动重连）。契约与共享编排同飞书/企微，复用 `oryxos-core/channel/` |
+| `oryxos-channel-slack` | Slack 入站渠道：Socket Mode 长连接（`SlackSocketClient`）、事件规范化、分段发送、进度流；契约与共享编排复用 `oryxos-core/channel/` |
+| `oryxos-channel-telegram` | Telegram 入站渠道：Bot API 事件规范化与消息发送 |
+| `oryxos-channel-discord` | Discord 入站渠道：Gateway 长连接、断线分类、入站媒体解析、进度流 |
+| `oryxos-channel-teams` | Microsoft Teams 入站渠道：事件规范化与消息发送 |
+| `oryxos-channel-gchat` | Google Chat 入站渠道：事件规范化与消息发送 |
+| `oryxos-channel-matrix` | Matrix 入站渠道：直聊房间映射、入站媒体解析、消息发送 |
+| `oryxos-channel-mattermost` | Mattermost 入站渠道：事件规范化、入站媒体解析、消息发送 |
+| `oryxos-channel-qq` | QQ 机器人渠道：Gateway 长连接、AccessToken、入站媒体解析、断线分类 |
+| `oryxos-channel-whatsapp` | WhatsApp Cloud API 入站渠道：事件规范化与消息发送 |
+| `oryxos-channel-weixin` | 微信（iLink）渠道：AES 媒体、上下文 token、事件规范化、消息发送 |
+| `oryxos-channel-weixin-kf` | 微信客服渠道：回调加解密、同步游标、回复会话、入站媒体 |
+| `oryxos-channel-weixin-mini` | 微信小程序渠道：回调加解密、AccessToken、回复会话 |
+| `oryxos-channel-weixin-mp` | 微信公众号渠道：回调加解密、AccessToken、回复会话 |
+| `oryxos-channel-alipay` | 支付宝渠道：RSA2 验签、回调 XML、回复会话 |
+| `oryxos-channel-douyin` | 抖音渠道：Webhook 验签、事件规范化、回复会话 |
 | `oryxos-web` | 核心能力五：`WebServer`、6 个 `ApiController`、`GlobalExceptionHandler`、OpenAPI 文档（025 起含 `/api/v1/personas` 人格库 5 端点与 `/api/v1/agents/import-preview`、`/api/v1/agents/import` 导入端点） |
 | `oryxos-storage` | 持久化层：SQLite、`SessionRepository`、`ToolInvocationRepository`、`LlmCallRepository` |
 | `oryxos-cli` | 命令行入口：Picocli 主入口、13 个子命令、`ConfigLoader`（025 起加 `agent import` 子命令） |
@@ -803,7 +818,7 @@ mvn clean package
 
 ### 第一周（3 小时）：核心能力一 + 能力二（对接 LLM + ReAct 循环）
 
-- 搭 Maven 多模块骨架（9 个模块）、`oryxos init`、Profile YAML 解析
+- 搭 Maven 多模块骨架（初版 9 个模块，当前 29 个）、`oryxos init`、Profile YAML 解析
 - `ProviderService` 包装 Spring AI Alibaba（先跑通 DeepSeek 或 Kimi，含 provider name 映射）
 - `ReActLoop` + `PromptBuilder` + `ToolExecutor`、一个内置 HTTP Tool、`CliChannel`
 - Session 内存版（第四周加 SQLite）

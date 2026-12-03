@@ -1,6 +1,7 @@
 package io.oryxos.core.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -19,6 +20,7 @@ import io.oryxos.core.provider.ProviderService;
 import io.oryxos.core.provider.ToolCallRequest;
 import io.oryxos.core.session.Message;
 import io.oryxos.core.session.Session;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,6 +81,28 @@ class ReActLoopTest {
 
     assertEquals("今天穿短袖", reply);
     verify(providerService, times(1)).chat(eq("s-1"), any(), any());
+    verify(toolExecutor, never()).execute(any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("整体超时_到点后不再执行模型请求里的工具调用")
+  void expiredDeadlineStopsBeforeExecutingTool() {
+    when(providerService.chat(any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              try {
+                Thread.sleep(10_000);
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+              return responseWithToolCall(HTTP_GET_CALL);
+            });
+
+    try (AgentCallDeadline.Scope ignored = AgentCallDeadline.start(Duration.ofMillis(50))) {
+      assertThrows(
+          AgentTimeoutException.class,
+          () -> loop.run(session, "查天气", profileWithMaxIterations(10)));
+    }
     verify(toolExecutor, never()).execute(any(), any(), any());
   }
 

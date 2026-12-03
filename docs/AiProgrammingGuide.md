@@ -34,7 +34,7 @@ OryxOS 的 AI 编程实施分两个阶段，两个阶段用不同的协作工具
 
 已有文档的投入不浪费，Spec-Kit 只是把它们转换成 AI agent 能直接消费的格式。
 
-> **关键注意**：技术方案是 `/speckit.plan` 的输入，所以 plan 里的模块结构必须跟技术方案第 10 章的 9 个模块一致，喂文档时确保用的是最新版技术方案，否则生成的 plan 会按错误的模块数拆分。
+> **关键注意**：技术方案是 `/speckit.plan` 的输入，所以 plan 里的模块结构必须跟技术方案第 10 章当前的模块清单一致（当前 29 个模块，最终以根 POM `<modules>` 为准），喂文档时确保用的是最新版技术方案，否则生成的 plan 会按错误的模块数拆分。
 
 ---
 
@@ -187,7 +187,7 @@ Review 通过后 `plan.md` 锁定。
 └── memory/
     └── constitution.md       # 非协商原则集
 spec.md                       # 5 个 user story
-plan.md                       # 技术栈 + 9 个模块 + 技术决策
+plan.md                       # 技术栈 + 模块清单 + 技术决策
 docs/
 ├── DemandAnalysis.md         # 需求文档（来源参考）
 ├── TechnicalSolution.md      # 技术方案（来源参考）
@@ -201,7 +201,7 @@ docs/
 
 ## 4. 基于 Spec-Kit 的实施拆解
 
-准备阶段把整体 spec 和 plan 都准备好了，下面按 5 个 user story 拆解具体实施。每个 user story 的拆解结构一致：核心目标、涉及的 Maven 模块、Spec-Kit 任务拆分思路、关键 task 颗粒度、验收 Demo。模块名以技术方案第 10 章的 9 模块为准。
+准备阶段把整体 spec 和 plan 都准备好了，下面按 5 个 user story 拆解具体实施。每个 user story 的拆解结构一致：核心目标、涉及的 Maven 模块、Spec-Kit 任务拆分思路、关键 task 颗粒度、验收 Demo。模块名以技术方案第 10 章的模块清单（当前 29 个）为准。
 
 ---
 
@@ -218,7 +218,7 @@ docs/
 
 | Task 类别 | 主要内容 |
 |----------|---------|
-| 环境搭建类 | Maven 多模块骨架 9 个模块、Spring Boot 启动配置、Spring AI Alibaba 依赖 |
+| 环境搭建类 | Maven 多模块骨架（初版 9 个，当前 29 个）、Spring Boot 启动配置、Spring AI Alibaba 依赖 |
 | 核心抽象类 | `OryxTool` 接口、`Profile` 数据结构、`Message` 数据结构 |
 | Provider 实现类 | `ProviderService` 实现、provider name 到 `ChatModel` 的显式映射、Function Calling 适配 |
 | 配置类 | `application.yaml` 配置至少跑通 DeepSeek 或 Kimi，配合 `ConfigLoader` 从环境变量加载 API key |
@@ -426,7 +426,7 @@ API 参考文档、部署运维手册、贡献者指南这些剩余文档作为�
 
 | 维度 | 主体开发 | 增量开发 |
 |------|---------|---------|
-| 任务颗粒度 | 大（9 个模块同时建） | 小（加一个 Channel、补一个 Bug） |
+| 任务颗粒度 | 大（初版 9 个模块同时建） | 小（加一个 Channel、补一个 Bug） |
 | 涉及文件数 | 多（跨模块） | 少（通常 1~3 个） |
 | 跨模块协作 | 有 | 通常无 |
 | 上下文 | 从零设计 | 已有代码 |
@@ -507,6 +507,6 @@ US-1 → US-2 → ┌─ US-3 ─┐ → US-5
 
 ---
 
-**Spec-Kit 跟 OryxOS 的契合度很高**：纯 greenfield、medium 规模（9 个模块）、需求清晰、AI agent 协作、方法论场景，每条都对得上。
+**Spec-Kit 跟 OryxOS 的契合度很高**：纯 greenfield、medium 规模（初版 9 个模块）、需求清晰、AI agent 协作、方法论场景，每条都对得上。
 
-**核心策略是已有文档喂给 Spec-Kit，不重写**。OryxOS 已经投入了完整的业界调研 + 需求文档 + 技术方案，这些是 Spec-Kit 的最佳输入。**关键是喂的是最新版文档**：模块是 9 个不是 11 个，constitution 要包含"Spring AI 只用一半"、"审计 day one 落库"这些新决策，否则 Spec-Kit 生成的 plan 会按旧结构走偏。
+**核心策略是已有文档喂给 Spec-Kit，不重写**。OryxOS 已经投入了完整的业界调研 + 需求文档 + 技术方案，这些是 Spec-Kit 的最佳输入。**关键是喂的是最新版文档**：模块清单以技术方案最新版为准（当前 29 个模块），constitution 要包含"Spring AI 只用一半"、"审计 day one 落库"这些新决策，否则 Spec-Kit 生成的 plan 会按旧结构走偏。

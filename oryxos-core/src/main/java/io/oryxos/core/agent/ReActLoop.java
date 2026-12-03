@@ -164,6 +164,7 @@ public class ReActLoop {
   }
 
   private static void checkCancel() {
+    AgentCallDeadline.check(); // 整体超时优先于用户取消：到点必须有确定的中止结果
     if (AgentRunExecutionContext.isCancelRequested()) {
       throw new RunCancelledException();
     }

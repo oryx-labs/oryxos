@@ -43,6 +43,14 @@ Sync Impact Report
 
 # OryxOS Constitution
 
+> **2.1.0 alignment (2026-10-09):** This constitution keeps the four original
+> OryxOS documents as the product and architectural source of truth, while
+> using the checked-in project as the implementation baseline. The active
+> baseline is Java 21, Spring Boot 4.1.1 and 29 Maven modules (see root
+> `pom.xml`), not the older "Spring Boot 3.x / 9 modules" snapshot retained in
+> some historical documents. This is an alignment correction, not a reduction
+> of the enterprise scope.
+
 OryxOS 是用 Java 实现的分布式 AI Agent OS——运行一群业务 Agent 的企业级底座。本宪法定义
 不可违背的工程与架构铁律，凌驾于一切个人偏好与临时便利之上；所有代码、Spec、Plan 与实现
 必须遵守。原则冲突时以本文件为准。
@@ -133,15 +141,29 @@ HTTP 走域名通配白名单。MUST NOT 使用 `SecurityManager`（JDK 21 已�
 
 一个 Agent MUST 完全由一个目录定义：`AGENT.md` frontmatter/正文给出配置与任务，本地 `skills/`
 软连接给出可见 Skill，附属脚本/参考按需存在；定义 Agent 不需要写 Java 代码。运行实例 MUST 无状态，
-会话与记忆等状态 MUST 外置（SQLite / 文件），为走向分布式预留路径。表结构变更 MUST NOT 依赖
-Hibernate 自动迁移（SQLite `ALTER TABLE` 支持弱），需手工建表脚本或 Flyway。
+会话、记忆、审计、调度与工作区状态 MUST 外置于运行实例：单机零配置档可使用 SQLite / 文件；
+企业共享与集群档 MUST 使用 PostgreSQL、共享工作区及相应的一致性机制。表结构变更 MUST NOT 依赖
+Hibernate 自动迁移，必须由 Flyway 迁移管理。
 
 **Rationale**: 「目录配置即 Agent」降低接入门槛并容纳渐进式资源；「状态外置」是未来分布式化
 不大改设计的前提。
 
+### IX. 企业能力是终局范围，分阶段交付不得变成删减
+
+OryxOS MUST 保留并持续实现企业 Agent OS 的完整能力边界：多 Channel、Provider 路由、
+MCP / A2A 开放协议、Memory 与知识库、Tool Policy、审计与可观测性、密钥管理、SSO、RBAC、
+多租户、容器或 microVM 沙箱、Kubernetes 高可用和分布式 Agent 协作。核心运行时可以按
+依赖顺序先行交付，但后续特性 MUST 作为明确的计划项保留；不得以“个人版”或临时简化为由从
+架构、数据模型或接口中删除这些演进路径。
+
+**Rationale**: OryxOS 的差异化来自企业私有、可控、可审计的统一底座。分阶段是风险管理，
+不是把企业治理和分布式能力排除在产品目标之外。
+
 ## 技术栈与架构约束
 
-- 语言 / 运行时：Java 21（虚拟线程），框架 Spring Boot 3.x，构建 Maven 多模块（当前 9 模块）。
+- 语言 / 运行时：Java 21（虚拟线程），框架版本以根 `pom.xml` 为准（当前 Spring Boot 4.1.1），
+  构建为 Maven 多模块（当前 29 个模块）。升级框架或变更模块边界必须先评估 Spring AI、
+  Flyway、JPA 与各 Channel SDK 的兼容性。
 - 模块结构可按需演进：模块划分跟随 Agent 的能力域（Provider / ReAct / Memory / Tool /
   Sandbox / Channel / Web / Storage / 装配），不锁死当前清单——允许新建模块（如把沙箱独立为
   `oryxos-sandbox`）或调整模块边界。新建 / 改名 MUST 在对应特性的 plan 中声明理由，并同步更新
@@ -179,4 +201,4 @@ Hibernate 自动迁移（SQLite `ALTER TABLE` 支持弱），需手工建表脚�
   优先选择更简单、更符合原则的方案。
 - 运行时开发指南以 `CLAUDE.md` 为准，其内容 MUST 与本宪法保持一致。
 
-**Version**: 2.0.1 | **Ratified**: 2026-07-01 | **Last Amended**: 2026-09-03
+**Version**: 2.1.0 | **Ratified**: 2026-07-01 | **Last Amended**: 2026-10-09

@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | **白名单沙箱** | 既有准入检查层（`Sandbox`/`WhitelistSandbox`，路径/命令/域名） | 类名/代码域保持不动 |
 | **执行后端**（execution backend） | 本特性的执行位置抽象（local / docker） | 配置键 `oryxos.sandbox.execution.*`、类 `ExecutionBackendProperties` 等——一律用 execution 词根 |
-| **沙箱配置段** | AGENT.md frontmatter 的 `sandbox:` 段，专指该 Agent 的执行环境声明 | frontmatter 段名保留 `sandbox:`（作者视角简洁），字段 `backend` / `docker.*` |
+| **沙箱配置段** | AGENT.md frontmatter 的 `sandbox:` 段，专指该 Agent 的执行环境声明 | `backend` / `memory` / `cpus` 直接位于 `sandbox` 下，与 `ProfileLoader.toSandbox` 的解析层级一致 |
 
 ## Clarifications（5 处待裁决，均附推荐）
 
@@ -71,16 +71,16 @@
 
 ### User Story 2 - 按 Agent 覆写与资源限额 (Priority: P2)
 
-全局 docker 档之下，运维 Agent（ops-agent）需要原生机能（如访问宿主 docker CLI 本身）：其 `AGENT.md` frontmatter 写 `sandbox: local`，仅它回落本地执行。反向：全局 local 的保守部署里，单个处理外部输入的 Agent 可单独 `sandbox: docker` 收紧。资源限额同理可按 Agent 覆写——给跑批 Agent 更大的 `--memory`。
+全局 docker 档之下，运维 Agent（ops-agent）需要原生机能（如访问宿主 docker CLI 本身）：其 `AGENT.md` frontmatter 写 `sandbox: {backend: local}`，仅它覆写为本地执行。反向：全局 local 的保守部署里，单个处理外部输入的 Agent 可单独声明 `sandbox: {backend: docker}` 收紧。资源限额同理可按 Agent 覆写——给跑批 Agent 更大的 `--memory`。
 
 **Why this priority**: 全局一刀切必然产生例外（与 020 US2 的 exempt 同构）；依赖 US1 的后端框架，故 P2。
 
-**Independent Test**: 全局 docker + ops-agent 配 `sandbox: local` → 该 Agent `cat /etc/os-release` 返回宿主发行版，其余 Agent 返回容器的；Agent A 配 `sandbox.docker.memory: 1g` → 该 Agent 容器的 Memory Limit 为 1g（`docker inspect` 验证），其余为默认值。
+**Independent Test**: 全局 docker + ops-agent 配 `sandbox: {backend: local}` → 该 Agent `cat /etc/os-release` 返回宿主发行版，其余 Agent 返回容器的；Agent A 在 `sandbox` 映射中配 `memory: 1g` → 该 Agent 容器的 Memory Limit 为 1g（`docker inspect` 验证），其余为全局值。
 
 **Acceptance Scenarios**:
 
-1. **Given** 全局 docker 且 Agent X frontmatter `sandbox: local`，**When** X 调用 shell，**Then** 本地执行（与现状一致）；其余 Agent 仍走容器。
-2. **Given** 全局 local 且 Agent Y frontmatter `sandbox: docker`（含镜像继承全局配置），**When** Y 调用 shell，**Then** 容器内执行。
+1. **Given** 全局 docker 且 Agent X frontmatter `sandbox: {backend: local}`，**When** X 调用 shell，**Then** 本地执行（与现状一致）；其余 Agent 仍走容器。
+2. **Given** 全局 local 且 Agent Y frontmatter `sandbox: {backend: docker}`（镜像继承全局配置），**When** Y 调用 shell，**Then** 容器内执行。
 3. **Given** Agent 级覆写了 memory/cpus，**When** 其容器启动，**Then** cgroup 限额按 Agent 值生效（`docker inspect` 可证）。
 4. **Given** frontmatter 的 sandbox 值非法（未知档位/拼写错误），**When** Agent 加载，**Then** 启动期清晰告警并按全局档执行（不静默、不阻断其它 Agent）。
 
@@ -121,13 +121,13 @@
 | FR-001 | 现有包级 `ProcessStarter`（ShellTools 内）MUST 升格为公开扩展点（迁至 `io.oryxos.tool.sandbox`），local 档 = 现 `ProcessBuilder` 实现为默认，行为逐字节不变 | 接缝已存在，升格即可 |
 | FR-002 | docker 档 MUST 以 `docker run --rm` 短命容器执行白名单校验后的命令，经 CLI 调用（ProcessBuilder 起 docker 进程），MUST NOT 引入 docker SDK / 新运行时依赖 | 宪法「零仪式」同源 |
 | FR-003 | `ORYXOS_ROOT` MUST 读写挂载到容器内固定路径 `/workspace`；shell 入参中的工作区绝对路径 MUST 翻译为 `/workspace/...`，审计 MUST 记录宿主原始路径 | RQ-4 |
-| FR-004 | docker 档默认安全参数 MUST 生效：`--network none`、`--read-only` + `--tmpfs /tmp`、`--memory 512m`、`--cpus 1.0`、非 root `--user`；各项 MUST 可配置覆写 | RQ-5 |
+| FR-004 | docker 档默认安全参数 MUST 生效：`--network none`、`--read-only` + `--tmpfs /tmp`、`--memory 512m`、`--cpus 1.0`、非 root `--user`；内存与 CPU 可按 Agent 覆写，网络与用户仅由全局配置指定；只读根文件系统和 `/tmp` 临时挂载为当前实现的固定参数 | RQ-5 |
 | FR-005 | 档位为 docker 时 MUST 显式配置执行镜像（`oryxos.sandbox.execution.image`）；启动校验 MUST 验证 CLI 存在 + daemon 可达 + 镜像可用（必要时预拉取），任一失败 fail loud | EC-1/4/7 |
 | FR-006 | 工具超时 MUST 终止容器本体而非仅杀 docker CLI 进程（如 `--cidfile` + destroy 联动 `docker kill`）；MUST NOT 留下泄漏容器 | SC-004 |
 | FR-007 | 既有检查顺序 MUST 不变：Tool Policy（020，事前不可见/事中拒绝）→ 白名单 enforce → 后端执行；后端 MUST NOT 跳过或替代前两层 | 三层互补 |
 | FR-008 | `tool_invocations` 审计 MUST 记录执行后端标识（local/docker）与容器 ID（docker 档）；local 档记录与本 feature 之前一致 + backend=local | 兼容既有查询 |
-| FR-009 | 全局配置 MUST 支持 `oryxos.sandbox.execution.backend: local|docker`（默认 local）与 `oryxos.sandbox.execution.*`（image/memory/cpus/network/user/tmpfs） | |
-| FR-010 | Agent MUST 可经 AGENT.md frontmatter（`sandbox.backend` + 限额覆写）覆写全局档位；非法值告警并回落全局（EC） | US2 |
+| FR-009 | 全局配置 MUST 支持 `oryxos.sandbox.execution.backend: local|docker`（默认 local）与 `oryxos.sandbox.execution.*`（image/memory/cpus/network/user） | |
+| FR-010 | Agent MUST 可经 AGENT.md frontmatter 的 `sandbox` 映射覆写 `backend`、`memory`、`cpus`，三者逐项优先于全局，未声明项继承全局；非法 backend 告警并继承全局档位（EC） | US2 |
 | FR-011 | docker 不可用（daemon 停止/CLI 缺失）时 MUST 以清晰错误失败并留审计，MUST NOT 静默回落 local 执行 | 安全语义：档位是承诺 |
 | FR-012 | 管理台 MUST 提供后端状态页：档位、daemon 探测、镜像信息、默认限额、Agent 覆写一览（只读） | US3 |
 | FR-013 | local 档（含未配置）MUST 保持全量既有行为：既有测试零修改通过 | SC-001 |
@@ -150,12 +150,14 @@ oryxos:
 ```
 
 ```yaml
-# AGENT.md frontmatter（新增可选字段）
+# 合并到 AGENT.md 现有 frontmatter；不替换 name/provider/tools 等配置
 sandbox:
-  backend: docker             # 覆写全局档位
-  docker:
-    memory: 1g                # 按Agent覆写限额
+  backend: docker             # 覆写全局档位；须先在全局配置可用执行镜像
+  memory: 1g                  # Docker 内存上限，不是 Agent 长期记忆配置
+  cpus: "1.0"                 # Docker CPU 配额
 ```
+
+**配置对齐（2026-11-08）**：以上字段以 `ProfileLoader.toSandbox`、`AgentAwareProcessStarter.resolve` 与 `ExecutionBackendProperties` 为准。`sandbox` 必须是映射；旧文档在其下再嵌套 `docker` 的限额写法不会被当前解析器读取，不能作为兼容别名使用。`image`、`network`、`user` 只在全局设置；未声明 `sandbox` 时全部继承全局。默认仍为 local，本次文档对齐不启用 Docker、不修改现有权限。
 
 审计字段：`tool_invocations` 增加 `execution_backend`（local/docker）与 `container_id`（nullable）。
 
@@ -172,7 +174,7 @@ sandbox:
 | SC-005 | 默认网络隔离：容器内 `curl/wget` 外网失败（`--network none`） |
 | SC-006 | 停 daemon 后调用 shell：返回含排障提示的错误、审计留痕、进程存活；恢复 daemon 后自动恢复（无需重启 OryxOS） |
 | SC-007 | 审计页可按 backend 筛选；docker 记录含容器 ID |
-| SC-008 | 全局 docker + 单 Agent `sandbox: local`：两 Agent 同命令返回宿主/容器两种发行版（覆写生效） |
+| SC-008 | 全局 docker + 单 Agent `sandbox: {backend: local}`：两 Agent 同命令返回宿主/容器两种发行版（覆写生效） |
 
 ## Assumptions
 

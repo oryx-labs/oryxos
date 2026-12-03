@@ -3,11 +3,10 @@ package io.oryxos.core.sandbox;
 import java.util.List;
 
 /**
- * 白名单的运行时管理契约：查询 / 增加 / 删除三类白名单条目。契约上移 oryxos-core（依赖倒置）—— oryxos-web 只依赖 core，管理端点通过本接口操作白名单；具体实现是
+ * 白名单的运行时管理契约：查询 / 增加 / 删除四类白名单条目。契约上移 oryxos-core（依赖倒置）—— oryxos-web 只依赖 core，管理端点通过本接口操作白名单；具体实现是
  * oryxos-tool 的 {@code WhitelistSandbox} （同一个实例既是校验墙 {@code Sandbox} 又是可管理白名单）。
  *
- * <p>安全提示：动态改白名单等于远程调整安全护栏。核心阶段 Web API 假设内网、无认证——暴露这组端点必须靠网络层 （内网隔离 /
- * 反向代理鉴权）兜底；每次改动实现方须落日志留痕。Profile 级 Tool Policy 与端点鉴权属扩展阶段。
+ * <p>安全提示：动态改白名单等于远程调整安全护栏。Web 端点须强制校验已认证管理员的 MANAGE_POLICIES 权限； 关闭全局认证或授权不得匿名放行。每次改动实现方须落日志留痕。
  */
 public interface SandboxWhitelist {
 

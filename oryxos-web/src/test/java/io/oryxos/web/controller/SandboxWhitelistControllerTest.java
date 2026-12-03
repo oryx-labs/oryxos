@@ -5,16 +5,25 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.oryxos.core.auth.Principal;
+import io.oryxos.core.auth.Role;
+import io.oryxos.core.policy.RoleBasedAuthorizationServiceImpl;
 import io.oryxos.core.sandbox.SandboxWhitelist;
 import io.oryxos.web.common.ApiResponse;
+import io.oryxos.web.config.WebRbacProperties;
 import io.oryxos.web.controller.SandboxWhitelistController.WhitelistChange;
 import io.oryxos.web.controller.SandboxWhitelistController.WhitelistEntryRequest;
+import io.oryxos.web.security.PrincipalHolder;
+import io.oryxos.web.security.RbacEnforcer;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
  * 管理端点单测：只依赖 core 的 {@link SandboxWhitelist} 契约（web 不认 tool 实现），用内存替身验证三个端点的 委派、回显与非法输入拒绝。路由与 400
@@ -54,14 +63,25 @@ class SandboxWhitelistControllerTest {
   }
 
   private final SandboxWhitelist whitelist = new InMemoryWhitelist();
-  private final SandboxWhitelistController controller = new SandboxWhitelistController(whitelist);
+  private final MockHttpServletRequest request = new MockHttpServletRequest();
+  private SandboxWhitelistController controller;
+
+  @BeforeEach
+  void setUp() {
+    WebRbacProperties properties = new WebRbacProperties();
+    properties.setEnabled(true);
+    RbacEnforcer enforcer =
+        new RbacEnforcer(new RoleBasedAuthorizationServiceImpl(Set.of(), Set.of()), properties);
+    controller = new SandboxWhitelistController(whitelist, enforcer);
+    PrincipalHolder.set(request, Principal.user("admin", "admin", Set.of(Role.ADMIN)));
+  }
 
   @Test
   @DisplayName("查询返回四类白名单")
   void listReturnsAllFourCategories() {
     whitelist.add(SandboxWhitelist.Category.HTTP, "*.example.com");
 
-    ApiResponse<Map<String, List<String>>> response = controller.list();
+    ApiResponse<Map<String, List<String>>> response = controller.list(request);
 
     Map<String, List<String>> data = response.getData();
     assertEquals(4, data.size());
@@ -75,7 +95,7 @@ class SandboxWhitelistControllerTest {
   @DisplayName("增加委派到白名单并回显最新全量")
   void addDelegatesAndEchoesEntries() {
     ApiResponse<WhitelistChange> response =
-        controller.add("http", new WhitelistEntryRequest("*.example.com"));
+        controller.add("http", new WhitelistEntryRequest("*.example.com"), request);
 
     WhitelistChange change = response.getData();
     assertTrue(change.changed());
@@ -87,9 +107,10 @@ class SandboxWhitelistControllerTest {
   @Test
   @DisplayName("重复增加幂等_changed 为 false")
   void addIsIdempotent() {
-    controller.add("shell", new WhitelistEntryRequest("ls"));
+    controller.add("shell", new WhitelistEntryRequest("ls"), request);
 
-    ApiResponse<WhitelistChange> second = controller.add("shell", new WhitelistEntryRequest("ls"));
+    ApiResponse<WhitelistChange> second =
+        controller.add("shell", new WhitelistEntryRequest("ls"), request);
 
     assertFalse(second.getData().changed());
     assertEquals(List.of("ls"), whitelist.list(SandboxWhitelist.Category.SHELL));
@@ -100,7 +121,7 @@ class SandboxWhitelistControllerTest {
   void removeDelegates() {
     whitelist.add(SandboxWhitelist.Category.SHELL, "ls");
 
-    ApiResponse<WhitelistChange> response = controller.remove("shell", "ls");
+    ApiResponse<WhitelistChange> response = controller.remove("shell", "ls", request);
 
     assertTrue(response.getData().changed());
     assertTrue(whitelist.list(SandboxWhitelist.Category.SHELL).isEmpty());
@@ -109,7 +130,7 @@ class SandboxWhitelistControllerTest {
   @Test
   @DisplayName("删除不存在条目_changed false 不报错")
   void removeNonexistentReturnsFalse() {
-    ApiResponse<WhitelistChange> response = controller.remove("http", "*.absent.com");
+    ApiResponse<WhitelistChange> response = controller.remove("http", "*.absent.com", request);
 
     assertFalse(response.getData().changed());
   }
@@ -120,7 +141,7 @@ class SandboxWhitelistControllerTest {
     IllegalArgumentException ex =
         assertThrows(
             IllegalArgumentException.class,
-            () -> controller.add("dns", new WhitelistEntryRequest("x")));
+            () -> controller.add("dns", new WhitelistEntryRequest("x"), request));
 
     assertTrue(ex.getMessage().contains("dns"));
   }
@@ -130,7 +151,7 @@ class SandboxWhitelistControllerTest {
   void addBlankValueRejected() {
     assertThrows(
         IllegalArgumentException.class,
-        () -> controller.add("http", new WhitelistEntryRequest("")));
-    assertThrows(IllegalArgumentException.class, () -> controller.add("http", null));
+        () -> controller.add("http", new WhitelistEntryRequest(""), request));
+    assertThrows(IllegalArgumentException.class, () -> controller.add("http", null, request));
   }
 }

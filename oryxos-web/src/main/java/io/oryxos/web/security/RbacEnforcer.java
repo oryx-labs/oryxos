@@ -5,6 +5,7 @@ import io.oryxos.core.policy.Action;
 import io.oryxos.core.policy.AuthorizationService;
 import io.oryxos.core.policy.ResourceRef;
 import io.oryxos.storage.AuthzEventRecorder;
+import io.oryxos.web.config.WebAuthProperties;
 import io.oryxos.web.config.WebRbacProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,6 +36,8 @@ public final class RbacEnforcer {
 
   private final AuthzEventRecorder authzEventRecorder;
 
+  private final WebAuthProperties authProperties;
+
   @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
       value = "EI_EXPOSE_REP2",
       justification =
@@ -43,15 +46,24 @@ public final class RbacEnforcer {
   public RbacEnforcer(
       AuthorizationService authorizationService,
       WebRbacProperties properties,
-      AuthzEventRecorder authzEventRecorder) {
+      AuthzEventRecorder authzEventRecorder,
+      WebAuthProperties authProperties) {
     this.authorizationService = authorizationService;
     this.properties = properties;
     this.authzEventRecorder = authzEventRecorder;
+    this.authProperties = authProperties;
+  }
+
+  public RbacEnforcer(
+      AuthorizationService authorizationService,
+      WebRbacProperties properties,
+      AuthzEventRecorder authzEventRecorder) {
+    this(authorizationService, properties, authzEventRecorder, null);
   }
 
   /** 兼容单测：无审计落库时 recorder 可为 null。 */
   public RbacEnforcer(AuthorizationService authorizationService, WebRbacProperties properties) {
-    this(authorizationService, properties, null);
+    this(authorizationService, properties, null, null);
   }
 
   /**
@@ -61,6 +73,38 @@ public final class RbacEnforcer {
    */
   public boolean isActive() {
     return properties != null && properties.isEnabled();
+  }
+
+  /**
+   * 策略管理端点的强制授权：关闭全局 RBAC 也不能开放安全边界的读写。
+   *
+   * <p>主体仅从认证 Filter 写入的请求属性获取；角色矩阵及 API Key 能力上限仍由统一决策点维护。
+   */
+  public void requirePolicyManagement(HttpServletRequest request) {
+    Principal principal = PrincipalHolder.get(request);
+    if (principal.isAnonymous() && authProperties != null && !authProperties.isEnabled()) {
+      // 认证关闭 = 假设内网（单机自用）：暂不要求管理员账号；启用认证后本放行自动失效。
+      return;
+    }
+    Action action = Action.MANAGE_POLICIES;
+    ResourceRef resource = ResourceRef.policy();
+    String reason;
+    int status = FORBIDDEN_CODE;
+    if (principal.isAnonymous()) {
+      status = HttpServletResponse.SC_UNAUTHORIZED;
+      reason = "请先使用管理员账号登录";
+    } else if (!isActive()) {
+      reason = "白名单管理要求启用 RBAC 授权";
+    } else {
+      AuthorizationService.Decision decision =
+          authorizationService.decide(principal, action, resource);
+      if (decision.allowed()) {
+        return;
+      }
+      reason = decision.reason();
+    }
+    recordDenial(request, principal, action, resource, reason);
+    throw new PolicyManagementAccessException(status, reason);
   }
 
   /**
@@ -112,12 +156,6 @@ public final class RbacEnforcer {
     return false;
   }
 
-  @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-      value = "CRLF_INJECTION_LOGS",
-      justification =
-          "日志字段为 Principal.describe()/Action 枚举/ResourceRef.describe()/Decision.reason；"
-              + "前三者由内部类型生成，reason 来自授权决策点固定文案，均非未消毒的请求原文"
-              + "（镜像 ApiKeyService 的 SuppressFBWarnings 模式）。")
   private void deny(
       HttpServletRequest request,
       HttpServletResponse response,
@@ -126,6 +164,22 @@ public final class RbacEnforcer {
       ResourceRef resource,
       String reason)
       throws IOException {
+    recordDenial(request, principal, action, resource, reason);
+    response.setStatus(FORBIDDEN_CODE);
+  }
+
+  @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+      value = "CRLF_INJECTION_LOGS",
+      justification =
+          "日志字段为 Principal.describe()/Action 枚举/ResourceRef.describe()/Decision.reason；"
+              + "前三者由内部类型生成，reason 来自授权决策点固定文案，均非未消毒的请求原文"
+              + "（镜像 ApiKeyService 的 SuppressFBWarnings 模式）。")
+  private void recordDenial(
+      HttpServletRequest request,
+      Principal principal,
+      Action action,
+      ResourceRef resource,
+      String reason) {
     Action effectiveAction = action == null ? Action.READ_WORKSPACE : action;
     ResourceRef effectiveResource = resource == null ? ResourceRef.workspace() : resource;
     LOG.warn(
@@ -139,6 +193,5 @@ public final class RbacEnforcer {
           request == null ? null : request.getMethod(),
           request == null ? null : request.getRequestURI());
     }
-    response.setStatus(FORBIDDEN_CODE);
   }
 }

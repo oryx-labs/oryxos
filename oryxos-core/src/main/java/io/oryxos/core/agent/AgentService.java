@@ -8,6 +8,7 @@ import io.oryxos.core.profile.ProfileRegistry;
 import io.oryxos.core.session.Message;
 import io.oryxos.core.session.Session;
 import io.oryxos.core.session.SessionManager;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,6 +48,9 @@ public class AgentService {
   private final ReActLoop reActLoop;
   private final SessionManager sessionManager;
   private final io.oryxos.core.cluster.TurnCoordinator turnCoordinator;
+
+  /** 一次 Agent 调用的整体时限（默认 60s）；零/负值关闭，供长任务显式选择。 */
+  private Duration callTimeout = Duration.ofSeconds(60);
 
   public AgentService(
       ProfileRegistry profileRegistry, ReActLoop reActLoop, SessionManager sessionManager) {
@@ -117,13 +121,8 @@ public class AgentService {
       ProfileContext.set(profile); // 工具执行时靠它知道"当前是哪个 Agent"
       try {
         List<Message.MediaPart> parts = media == null ? List.of() : media;
-        // 无 media 且 NOOP：走三参原入口，保持对 ReActLoop 的既有交互契约（现存测试按三参 stub/verify）
-        String reply;
-        if (parts.isEmpty() && listener == StreamListener.NOOP) {
-          reply = reActLoop.run(activeSession, userMessage, profile);
-        } else {
-          reply = reActLoop.run(activeSession, userMessage, parts, profile, listener);
-        }
+        // 整体超时（默认 60s）：看门狗到点中断本线程，ReAct 在下一检查点协作退出
+        String reply = runLoop(activeSession, userMessage, parts, profile, listener);
         // 达到最大迭代上限时 ReAct 返回占位文本（不抛异常），这里检测并转为异常，
         // 让 triggerAsync 把执行记成失败状态（否则前端显示"执行成功"——错误引导用户）
         boolean exhausted = ReActLoop.MAX_ITERATIONS_REPLY.equals(reply);
@@ -247,12 +246,7 @@ public class AgentService {
       boolean turnSuccess = false;
       try {
         List<Message.MediaPart> parts = media == null ? List.of() : media;
-        String reply;
-        if (parts.isEmpty() && listener == StreamListener.NOOP) {
-          reply = reActLoop.run(session, userMessage, profile);
-        } else {
-          reply = reActLoop.run(session, userMessage, parts, profile, listener);
-        }
+        String reply = runLoop(session, userMessage, parts, profile, listener);
         if (ReActLoop.MAX_ITERATIONS_REPLY.equals(reply)) {
           throw new AgentMaxIterationsExceededException(reply);
         }
@@ -271,6 +265,42 @@ public class AgentService {
       outputScope.close();
       ProfileContext.clear();
       CapabilityAssemblyContext.clear();
+    }
+  }
+
+  /**
+   * 带整体时限地跑 ReAct。无 media 且 NOOP 时仍走三参原入口，保持对 ReActLoop 的既有交互契约（现存测试按三参
+   * stub/verify）。超时后即使底层调用忽略中断并正常返回，也在此转成超时异常，调用方拿到确定结果。
+   */
+  private String runLoop(
+      Session session,
+      String userMessage,
+      List<Message.MediaPart> parts,
+      Profile profile,
+      StreamListener listener) {
+    try (AgentCallDeadline.Scope deadline = AgentCallDeadline.start(callTimeout)) {
+      try {
+        String reply;
+        if (parts.isEmpty() && listener == StreamListener.NOOP) {
+          reply = reActLoop.run(session, userMessage, profile);
+        } else {
+          reply = reActLoop.run(session, userMessage, parts, profile, listener);
+        }
+        deadline.throwIfExpired();
+        return reply;
+      } catch (RuntimeException e) {
+        if (deadline.expired() && !(e instanceof AgentTimeoutException)) {
+          throw new AgentTimeoutException("Agent 调用超过 " + callTimeout.toSeconds() + " 秒，已中止", e);
+        }
+        throw e;
+      }
+    }
+  }
+
+  /** 配置整体时限；null/零/负值沿用关闭语义（{@link AgentCallDeadline#start(Duration)}）。 */
+  public void setCallTimeout(Duration callTimeout) {
+    if (callTimeout != null) {
+      this.callTimeout = callTimeout;
     }
   }
 

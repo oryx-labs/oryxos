@@ -1,4 +1,4 @@
-# Contracts: ReAct 循环六个契约面
+# Contracts: ReAct 循环契约面
 
 **Date**: 2026-07-10 | 消费方：17 节内部互联 + 18 节 Channel/CLI（AgentService）+ 20 节 Tool（ProfileContext/Map 注入）+ 24 节 Sandbox（ToolExecutor 检查位）
 
@@ -12,7 +12,7 @@ public class ReActLoop {
 }
 ```
 
-行为契约：只调度不执行；每轮先 append 响应再判停；无 toolCalls 即收尾（text null → 空串）；toolCalls 逐个顺序执行、结果全部回填后进下一轮；恰好 maxIterations 轮后强制停（一轮不多）。
+行为契约：只调度不执行；每轮先 append 响应再判停；无 toolCalls 即收尾（text null → 空串）；toolCalls 逐个顺序执行、结果全部回填后进下一轮；恰好 maxIterations 轮后强制停（一轮不多）。在 Provider 返回后、每个工具返回后及下一轮开始前必须检查取消；取消已被接受时不得 append 迟到 assistant/tool 消息、解析迟到 Tool Call 或开始下一轮。
 
 ## 2. PromptBuilder（io.oryxos.core.agent）
 
@@ -37,12 +37,13 @@ public class ToolExecutor {
 }
 
 public interface ToolInvocationAuditor {
-    void record(String sessionId, String toolName, String inputJson, String resultJson,
-                boolean success, String errorMessage, long durationMs);
+    void record(String sessionId, String profileName, String toolName, String inputJson,
+                String resultJson, boolean success, String errorMessage,
+                String failureCode, long durationMs, Long timeoutLimitMs);
 }
 ```
 
-行为契约：工具未注册 → 失败 ToolResult + success=false 审计；工具抛 RuntimeException → 转失败 ToolResult（errorMessage 带原因）+ success=false 审计，不上抛；成功 → success=true 审计。审计先落、结果后还。
+行为契约：工具未注册 → 失败 ToolResult + success=false 审计；工具抛 RuntimeException → 转失败 ToolResult（errorMessage 带原因）+ success=false 审计，不上抛；成功 → success=true 审计。审计先落、结果后还。普通调用的 `failureCode` / `timeoutLimitMs` 可为空；每次执行先按“平台上限 > Tool 策略 > Agent 配置 > 默认 60 秒”解析 deadline；超时转 `ToolResult.error`，审计必须写入 `timeoutLimitMs`、实际 `durationMs` 与 `failureCode=TIMEOUT`。
 
 ## 4. AgentService + ProfileContext（io.oryxos.core.agent）
 
@@ -67,12 +68,12 @@ public final class ProfileContext {
 ```java
 public class ContextLoader {
     public ContextLoader(Path oryxosRoot);   // .oryxos 目录
-    /** identity.prompt + bootstrap 文件 + skills/{name}.md 按序拼接；每次调用重读，无缓存。 */
+    /** identity.prompt、Agent 正文、bootstrap 与受控 Skill 元数据按序组装；每次调用重读，无缓存。 */
     public String load(Profile profile);
 }
 ```
 
-行为契约：Skill 文件缺失 → IllegalStateException 点名；Bootstrap 文件缺失 → WARN + 跳过；改文件后下一次 load 立即读到新内容。
+行为契约：每轮只注入有效绑定 Skill 的名称、描述和 Agent 本地 `SKILL.md` 读取路径；不得预载 Skill 正文、参考或脚本，它们只能由 Agent 通过既有 `read_file` / `shell` 按需读取。绑定异常必须显式诊断；Bootstrap 文件缺失 → WARN + 跳过；改文件后下一次 load 立即读到新内容。
 
 ## 6. 契约上移与前向最小（D1/D2）
 
@@ -90,3 +91,19 @@ public interface SessionManager {
 ```
 
 oryxos-provider：`SpringAiProviderService implements ProviderService`（原实现体零改动）；oryxos-storage：pom 去掉 provider 依赖，`JpaLlmCallAuditor` 改 import。
+
+## 7. AgentExecution 与 Web 取消
+
+```text
+POST /api/v1/runs/{runId}/cancel
+```
+
+调用方必须先完成身份认证与授权。仅以下主体可以取消：①该 Run 的 `initiator_principal_id` 对应发起人；②拥有该 Agent 管理权限的 Agent 管理员；③系统管理员。无权返回 403，不存在返回 404。
+
+幂等行为：首次对 `QUEUED`、`RUNNING` 或 `WAITING_APPROVAL` 的有效取消使 Run 进入取消流程（排队项可直接 `CANCELLED`）；`CANCELLING` 的重复请求只返回最新视图；`SUCCESS`、`FAILED`、`CANCELLED` 的重复请求返回 200 与原终态视图，不更新取消时间、不重复发布事件。正常异步取消返回 202 与最新 Run 视图；最终 `CANCELLED` 由执行生命周期服务写入。
+
+状态机：`QUEUED → RUNNING → SUCCESS | FAILED | CANCELLED`；`RUNNING | WAITING_APPROVAL → CANCELLING → CANCELLED`。终态不可改写，`cancel_requested_at` 仅首次接受取消时赋值，`stop_reason` 在终态时固定。
+
+## 8. Session 串行执行
+
+同一个 `sessionId` 的新消息必须先形成 `QUEUED` AgentExecution，再通过 `SessionTurnCoordinator` 按 FIFO 取得执行权。`RUNNING`、`WAITING_APPROVAL`、`CANCELLING` 均阻止后续队列项开始。当前执行进入终态、释放持久化执行租约并完成上下文清理后，才可启动队首下一项；取消请求本身不能释放租约。本阶段明确不实现乐观锁并发写入。

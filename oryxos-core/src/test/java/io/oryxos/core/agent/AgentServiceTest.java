@@ -1,6 +1,7 @@
 package io.oryxos.core.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +18,7 @@ import io.oryxos.core.profile.ProfileRegistry;
 import io.oryxos.core.session.Message;
 import io.oryxos.core.session.Session;
 import io.oryxos.core.session.SessionManager;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,6 +89,32 @@ class AgentServiceTest {
     assertThrows(
         IllegalStateException.class, () -> agentService.processStateless("ops-agent", "hi"));
     assertTrue(RunOutputContext.current().isEmpty());
+  }
+
+  @Test
+  @DisplayName("整体超时_到点中断并抛 AgentTimeoutException_且清除中断位")
+  void callTimeoutInterruptsLongRunAndThrows() {
+    agentService.setCallTimeout(Duration.ofMillis(80));
+    when(reActLoop.run(any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              try {
+                Thread.sleep(10_000);
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+              return "迟到的答复";
+            });
+
+    long startedAt = System.nanoTime();
+    AgentTimeoutException timeout =
+        assertThrows(
+            AgentTimeoutException.class, () -> agentService.processStateless("ops-agent", "hi"));
+
+    assertTrue((System.nanoTime() - startedAt) / 1_000_000 < 5_000, "必须在到点后尽快返回");
+    assertTrue(timeout.getMessage().contains("0.08"));
+    assertFalse(Thread.currentThread().isInterrupted(), "Scope 关闭必须清掉看门狗中断位");
+    assertNull(ProfileContext.current());
   }
 
   @Test

@@ -4,7 +4,7 @@
 
 ## 前置
 
-- JDK 21、Maven；仓库根目录执行；16 节交付物在位（`mvn -pl oryxos-provider -am test` 绿）。
+- JDK 21、Maven；仓库根目录执行；根 `pom.xml` 的实施基线为 Spring Boot 4.1.1、Spring AI 2.0.1；存储通过 Flyway 的 SQLite/PostgreSQL 双轨迁移初始化。
 
 ## 自动化验收（harness 判卷）
 
@@ -24,6 +24,8 @@ mvn test -pl oryxos-storage -am -Dtest='ToolInvocationRepositoryTest' -Dsurefire
 | 模型一直要调工具_转满最大轮数强制停 | `verify(providerService, times(10))` 恰好 10 次 + 答复含"达到最大轮数" |
 | 处理中抛异常_ProfileContext也必须被清掉 | assertThrows 后 `assertNull(ProfileContext.current())` |
 
+增量实现完成后还必须覆盖：取消状态机和重复取消、三类取消主体授权、Session FIFO 队列、Provider/Tool 迟到结果丢弃，以及超时优先级与 `timeoutLimitMs` / `durationMs` / `TIMEOUT` 审计字段。
+
 ## 回归证据（跨节契约）
 
 ```bash
@@ -31,6 +33,8 @@ mvn test -pl oryxos-storage -am -Dtest='ToolInvocationRepositoryTest' -Dsurefire
 mvn test -pl oryxos-provider,oryxos-storage -am
 # core 主代码不引用 provider 包（依赖方向验证）
 grep -r "io.oryxos.provider" oryxos-core/src/main && echo "FAIL" || echo "OK"
+# Flyway SQLite / PostgreSQL 迁移与 JPA 映射均通过对应 storage 回归测试
+mvn test -pl oryxos-storage -am
 ```
 
 ## 人工项（课件"五、做完怎么验"，harness 判不了）

@@ -4,6 +4,44 @@
 > 配置基线：`oryxos.sandbox.execution.backend: docker` + `image: alpine:3.20`；验收 Agent 两个——
 > `agent-local`（frontmatter `sandbox: {backend: local}`）与 `agent-docker`（无覆写，继承全局）
 
+## 配置写法（2026-11-08 对齐）
+
+本节对齐现有解析代码，不改变运行默认值。下方 V1～V7 是 2026-09-15 的历史验收记录，不代表本次重新执行了 Docker 验收。
+
+### 全局：保留默认本地执行
+
+仓库的 `config/application.yml.example` 已列出以下默认值。部署时将该段合并到 `config/application.yml` 已有的 `oryxos` 映射，不要重复创建同名 YAML 键或覆盖其它配置。
+
+```yaml
+oryxos:
+  sandbox:
+    execution:
+      backend: local
+      image: ""
+      memory: 512m
+      cpus: "1.0"
+      network: none
+      user: "65534:65534"
+```
+
+`memory`、`cpus`、`network`、`user` 是 Docker 执行参数，local 模式不因此获得容器资源限制。切换 Docker 前必须准备 Docker CLI / daemon 和显式指定的执行镜像；本示例不自动启用 Docker，也不放宽命令或网络白名单。
+
+### 单 Agent：按需覆盖后端和限额
+
+需要 Docker 的 Agent，将以下片段合并到它的 `AGENT.md` 顶部 `---` 包围的现有 YAML 区域，保留原有 `name`、`provider`、`tools` 等字段。即使全局 backend 保持 local，也必须先配置全局执行镜像。
+
+```yaml
+sandbox:
+  backend: docker
+  memory: 1g
+  cpus: "1.0"
+```
+
+- `backend` / `memory` / `cpus` 直接放在 `sandbox` 下，逐项优先于全局；未写的字段继承全局。这里的 memory 是容器内存限额，不是 Agent 的长期记忆。
+- 不要增加中间 `docker` 层；当前解析器不会读取该层内的限额。`sandbox` 也不能写成单个字符串。
+- `image` / `network` / `user` 仅由全局配置指定。完全继承全局的 Agent 不需要添加 `sandbox` 段。
+- 配置后可查看 `GET /api/v1/sandbox/execution/status` 的全局配置与 Agent 覆写，并通过实际调用审计及容器检查验证生效值；只改文档不代表已经部署生效。
+
 ## V1 · 启动校验三态（T011 / FR-005）
 
 | 步骤 | 操作 | 预期 | 实测 |

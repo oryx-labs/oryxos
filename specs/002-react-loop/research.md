@@ -16,7 +16,7 @@
 - **Alternatives considered**:
   - B. core 另立文档外窄接口（如 LlmGateway），provider 适配——违 H5"不建文档外抽象层"，且值对象要在 core 重复定义一套，两套类型互转纯属噪音。
   - C. `ReActLoop` 挪到 oryxos-provider 或 oryxos-boot——违 TechSol §10 落位表（core 含 ReActLoop），且 boot 是装配层不该有领域逻辑。
-  - D. 合并 core 与 provider 模块——违"模块结构（9 个）"总设计。
+  - D. 合并 core 与 provider 模块——违模块按能力域解耦的总设计；当前工程为 29 模块，模块数不是固定边界。
 - **影响面（16 节回归）**: `ProviderServiceTest`（类名/import 改为 SpringAiProviderService）、`ToolSchemaAdapterTest`（不受影响，ToolSchemaAdapter 不动）、`ProviderSmokeIT`、`JpaLlmCallAuditor`、`LlmCallRepositoryTest`——仅 import/类名机械替换，断言零改动；16 节全部测试必须回归绿（H4）。
 - **验证方式**: `mvn clean verify` 全绿 + `grep -r "io.oryxos.provider" oryxos-core/src/main` 零命中（core 不依赖 provider 包名）。
 
@@ -41,7 +41,7 @@
 ## D4. PromptBuilder：四段拼接产出 ProviderRequest
 
 - **Decision**: `build(Session session, Profile profile)` 返回 `ProviderRequest`：
-  - `content` = 四段按序拼接的单段文本：①`ContextLoader.load(profile)`（identity.prompt + Bootstrap + Skill）+ 末尾一行 `当前日期时间：yyyy-MM-dd HH:mm（zzz）`；②长期记忆——22 节未交付，本节恒空跳过（框架顺序保留，代码留位注释）；③会话历史——按 Clarification "一轮=一条 user 消息及其后全部消息" 截最近 `maxHistoryTurns` 轮，逐条以 `role: content` 行渲染；④工具部分不进 content——经 `ProviderRequest.availableTools` 传递（16 节 `ToolSchemaAdapter` 负责转 Function Calling 格式，这就是课件"可用工具列表"的落点）。
+  - `content` = 四段按序拼接的单段文本：①`ContextLoader.load(profile)`（identity.prompt、Agent 正文、Bootstrap、受控 Skill 的名称/描述/读取路径）+ 末尾一行 `当前日期时间：yyyy-MM-dd HH:mm（zzz）`；Skill 正文、参考和脚本不预载，由 Agent 用现有工具按需读取；②长期记忆——22 节未交付，本节恒空跳过（框架顺序保留，代码留位注释）；③会话历史——按 Clarification "一轮=一条 user 消息及其后全部消息" 截最近 `maxHistoryTurns` 轮，逐条以 `role: content` 行渲染；④工具部分不进 content——经 `ProviderRequest.availableTools` 传递（16 节 `ToolSchemaAdapter` 负责转 Function Calling 格式，这就是课件"可用工具列表"的落点）。
   - 时钟经构造注入 `java.time.Clock`（默认 `Clock.systemDefaultZone()`），测试用 `Clock.fixed` 断言日期时间行。
 - **Rationale**: 课件明文"把四部分按顺序拼成**一段** Prompt"；16 节 `ProviderRequest.content` 即单段文本，接口零改动。工具列表走 availableTools 而非文本，是因为 Function Calling 的 schema 挂载 16 节已定由 ToolSchemaAdapter 做，PromptBuilder 再拼文本描述就是两条路（违"工具信息单一来源"）。
 - **Alternatives considered**: 多消息（SystemMessage/UserMessage）结构——16 节 ProviderRequest 无此形态，改它违软门禁 2 且课件语义就是单段。
@@ -63,14 +63,21 @@
 
 ## D7. ContextLoader：无缓存 + 缺失分级
 
-- **Decision**: 构造注入 `.oryxos` 根 `Path`。`load(Profile profile)` 每次调用重读文件（无任何缓存字段）：identity.prompt（Profile 内嵌，非文件）→ 按 `profile.bootstrap()` 顺序读根目录下同名文件（如 `AGENTS.md`），**缺失 → WARN 日志 + 跳过**；按 `profile.skills()` 读 `skills/{name}.md`，**缺失 → 抛 `IllegalStateException` 点名文件**（"人格悄悄丢了"是软故障，Skill 缺失是硬错误——课件铁律二）。返回拼接文本。日志参数过 `replace('\r','_').replace('\n','_')` 消毒。
-- **Rationale**: TechSol §8.3 与课件铁律逐字对应；分级（Skill 报错 / Bootstrap WARN）来自课件"显式引用的文件缺失要报错、Bootstrap 缺失至少 WARN"。
+- **Decision**: 构造注入 `.oryxos` 根 `Path`。`load(Profile profile)` 每次调用重读文件（无任何缓存字段）：identity.prompt（Profile 内嵌，非文件）→ Agent 正文 → 按 `profile.bootstrap()` 顺序读根目录下同名文件（如 `AGENTS.md`，缺失 → WARN + 跳过）→ 扫描 Agent 本地 `skills/` 下受控相对软连接。对每个有效绑定只注入 name、description 与 Agent 本地 `SKILL.md` 绝对读取路径，绝不预载正文、参考或脚本；绑定无效或越界必须显式诊断。日志参数过 `replace('\r','_').replace('\n','_')` 消毒。
+- **Rationale**: 对齐宪法 IV 的渐进披露：模型先获得可发现的能力元数据，需要时通过已有 `read_file` / `shell` 工具读取，既不复制 Skill 内容也不形成第二套绑定索引。
 - **Alternatives considered**: 缓存 + 文件监听（明确禁止——"每次组装都重新读文件、不缓存"）；Bootstrap 缺失也报错（课件只要求 WARN，Bootstrap 是可选增强不是 Agent 定义本体）。
 - **验证方式**: ContextLoaderTest（@TempDir 改文件即生效、Skill 缺失抛错、Bootstrap 缺失 WARN——用 Logback ListAppender 断言）。
 
 ## D8. tool_invocations 存储：与 16 节 llm_calls 完全同构
 
-- **Decision**: `schema.sql` 追加 `CREATE TABLE IF NOT EXISTS tool_invocations`（列按 CLAUDE.md §SQLite 核心表：id/session_id/tool_name/input_json/result_json/success/error_message/duration_ms/created_at + `idx_tool_invocations_session` 索引）；`ToolInvocation` JPA 实体（@PrePersist createdAt）；`ToolInvocationRepository extends JpaRepository`（`findBySessionId`）；`JpaToolInvocationAuditor implements ToolInvocationAuditor`——写入自吞 `RuntimeException` 记 ERROR 不阻断（16 节 D5 同口径）。
-- **Rationale**: 宪法 V Day-One 写入；同构复用已验证的 16 节模式（@DataJpaTest + @TempDir SQLite 文件 + `sql.init.mode=always` + `ddl-auto=none`），测试基建零新增。
-- **Alternatives considered**: Flyway（CLAUDE.md 允许但 16 节已选手工脚本，保持一致）；复用 LlmCall 表加 type 列（两表结构不同，且表名是已定字面量）。
-- **验证方式**: ToolInvocationRepositoryTest 三连（保存查询/成败双态/schema 生效），抄 16 节 LlmCallRepositoryTest 模式。
+- **Decision**: `tool_invocations` 通过 `db/migration/sqlite/` 与 `db/migration/postgresql/` 的 Flyway 前向迁移维护，包含既有审计列及 `timeout_limit_ms` / `failure_code`；`ToolInvocation` JPA 实体、Repository 与 `JpaToolInvocationAuditor` 映射同一结构，写入失败记 ERROR 不阻断已发生的工具结果。
+- **Rationale**: 宪法 V 要求 Day-One 审计，宪法 VIII 要求结构变更由 Flyway 管理；双迁移保证单机 SQLite 和企业 PostgreSQL 语义一致。
+- **Alternatives considered**: 手工 `schema.sql` 或 Hibernate 自动迁移均拒绝；复用 LlmCall 表加 type 列也拒绝（两表结构不同，且表名是既定字面量）。
+- **验证方式**: ToolInvocationRepositoryTest 覆盖保存查询、成败双态和超时审计；Flyway 迁移测试分别验证 SQLite 与 PostgreSQL 结构和索引。
+
+## D9. 取消、Session 串行与超时治理（2026-10-10 决议）
+
+- **Decision**: AgentExecution 状态机固定为 `QUEUED → RUNNING → SUCCESS|FAILED|CANCELLED` 与 `RUNNING|WAITING_APPROVAL → CANCELLING → CANCELLED`；保存运行发起人的 Principal，以支持“发起人 / Agent 管理员 / 系统管理员”取消授权。取消 API 采用异步 202 语义，重复取消不重复转态或发事件，终态返回不变视图。
+- **Decision**: 同一 Session 通过 `SessionTurnCoordinator` 串行，后续执行先 `QUEUED` 并 FIFO 等待；当前 Run 到终态并释放执行租约后才启动下一项。取消请求不提前释放租约，本期不采用乐观锁并发。
+- **Decision**: 工具 deadline 按“平台上限 > Tool 策略 > Agent 配置 > 默认 60 秒”解析。超时写 `timeout_limit_ms`、`duration_ms` 和 `failure_code=TIMEOUT`；LLM 超时独立处理。
+- **验证方式**: 状态机/权限/重复取消/Session 队列/超时优先级分别有单元与 Web/存储回归测试；在 SQLite 与 PostgreSQL 上验证前向迁移。

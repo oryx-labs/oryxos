@@ -98,7 +98,7 @@ oryxos-web/src/main/java/io/oryxos/web/
 | D5 | daemon 探测按需（启动校验/状态页/失败分类），零常驻线程 | 宪法 VII；探测频率无 SLA 需求 | 低 |
 | D6 | 路径翻译 = ORYXOS_ROOT 前缀 ↔ `/workspace` 字符串映射（不做 realpath 跟随）；审计记宿主原始路径 | 容器内路径无宿主 realpath 语义；前缀映射可预测可单测 | ⚖️RQ-4（若裁决改挂载点/只读，仅动 Mapper 与挂载参数） |
 | D7 | Phase 1 不建 `oryxos-sandbox` 模块，契约与实现归 oryxos-tool 既有 sandbox 包。**与立项输入（issue #334 提出独立模块、roadmap 方向 F「视情况」）的显式偏差**：尊重原则八（Tool 三合一、不轻建模块），零实现档出现前不预拆。**跨模块化路径预留**：SSH 档出现时按依赖倒置将契约迁 oryxos-core（届时三消费方以上，构成真实跨模块诉求） | 零新依赖零新模块；模块拆分有明确的触发条件而非拍脑袋 | ⚖️RQ-2/RQ-3（若裁决扩大范围，模块化议题重开） |
-| D8 | 生效档位 = frontmatter `sandbox.backend` > 全局配置；非法值 WARN + 回落全局（不阻断其它 Agent） | 与 020 例外登记同构「配置即责任」；fail-soft 只用于声明层，运行层 fail-loud（FR-011） | ⚖️RQ-5（限额/网络默认值调整只动 Properties 默认值与 D2 构造） |
+| D8 | frontmatter 的 `sandbox` 映射直接声明 `backend` / `memory` / `cpus`，逐项「Agent 覆写 > 全局」；非法 backend WARN + 继承全局档位；镜像、网络、用户仅全局可配 | 对齐 `ProfileLoader.toSandbox` 与 `AgentAwareProcessStarter.resolve`；无中间 docker 层。fail-soft 只用于声明层，运行层 fail-loud（FR-011） | ⚖️RQ-5（限额/网络默认值调整只动 Properties 默认值与 D2 构造） |
 
 ## Implementation Phases（与 tasks.md 对齐）
 

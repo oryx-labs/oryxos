@@ -116,19 +116,22 @@ Define an agent in one sentence or one directory; it goes live with no restart. 
 ```text
 oryxos/
 ├── oryxos-core          # OryxTool, Session, ReActLoop, PromptBuilder, ToolExecutor, AgentScheduler
+├── oryxos-persona       # 12 built-in persona presets + custom persona CRUD
 ├── oryxos-provider      # ProviderService, Function Calling adapter, explicit multi-provider map
 ├── oryxos-memory        # MemoryService, LongTermMemory, MemoryTools (save/recall)
 ├── oryxos-knowledge     # Knowledge base: local backend plugin, chunk/embed/index pipeline,
 │                        #   hybrid retrieval (vector + keyword + RRF), retrieve_knowledge
-├── oryxos-tool          # Built-in tools (file/shell/http), MCP Client, ToolRegistry, SandboxChecker
-├── oryxos-channel-cli   # CLI channel: oryxos chat implementation
+├── oryxos-tool          # Built-in tools, MCP Client, ToolRegistry, sandbox, notify adapters
+├── oryxos-channel-*     # 19 channel modules: cli, feishu, wecom, dingtalk, slack, telegram,
+│                        #   discord, teams, gchat, matrix, mattermost, qq, whatsapp,
+│                        #   weixin / weixin-kf / weixin-mp / weixin-mini, alipay, douyin
 ├── oryxos-web           # REST API controllers, Web admin console, GlobalExceptionHandler
-├── oryxos-storage       # SQLite, SessionRepository, ToolInvocationRepository, LlmCallRepository
-├── oryxos-cli           # Picocli entry, 12 subcommands, ConfigLoader
+├── oryxos-storage       # SQLite/PostgreSQL, repositories, Flyway migrations
+├── oryxos-cli           # Picocli entry, subcommands, ConfigLoader
 └── oryxos-boot          # Spring Boot main class, auto-configuration, dependency aggregation
 ```
 
-Modules are decoupled through interfaces. Adding a new Channel or Tool requires only a new module — `oryxos-core` stays untouched.
+Modules are decoupled through interfaces. Adding a new Channel or Tool requires only a new module — `oryxos-core` stays untouched; every inbound channel reuses the contract and shared orchestration in `oryxos-core/channel/`.
 
 ## Quick Start
 

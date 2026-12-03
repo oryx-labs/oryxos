@@ -3,6 +3,8 @@ package io.oryxos.web.controller;
 import io.oryxos.core.sandbox.SandboxWhitelist;
 import io.oryxos.core.sandbox.SandboxWhitelist.Category;
 import io.oryxos.web.common.ApiResponse;
+import io.oryxos.web.security.RbacEnforcer;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -17,33 +19,32 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 管理员运行时操作 Sandbox 白名单的三个端点：查询 / 增加 / 删除。三类白名单（文件 / 命令 / 域名）由 {@code category} 路径变量区分。改动即刻生效于
- * {@code WhitelistSandbox}（下一次工具调用就按新白名单校验）。
+ * 管理员运行时操作 Sandbox 白名单的三个端点：查询 / 增加 / 删除。四类白名单（文件 / 命令 / HTTP / SMTP）由 {@code category}
+ * 路径变量区分。改动即刻生效于 {@code WhitelistSandbox}（下一次工具调用就按新白名单校验）。
  *
  * <p>依赖 core 的 {@link SandboxWhitelist} 契约（依赖倒置）——oryxos-web 不认 oryxos-tool 的实现类。
  *
- * <p>安全边界：核心阶段 Web API 无认证（假设内网）。这组端点等于远程调整安全护栏，务必靠网络层隔离 / 反代鉴权兜底； 非法类别或空值返回 400（{@code
- * GlobalExceptionHandler} 统一翻译 {@link IllegalArgumentException}）。
+ * <p>安全边界：三个端点始终要求已认证主体和启用的 RBAC，权限由 MANAGE_POLICIES 裁决； 关闭全局认证或授权也不允许匿名操作。非法类别或空值返回 400。
  */
 @RestController
 @RequestMapping("/api/v1/sandbox/whitelist")
 @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
     value = {"EI_EXPOSE_REP2", "SPRING_ENDPOINT"},
-    justification =
-        "EI_EXPOSE_REP2：whitelist 是 Spring 注入的单例服务，共享引用正是意图（无法也不应防御性拷贝）。"
-            + "SPRING_ENDPOINT：核心阶段 Web API 无认证是设计前提（假设内网 + 网络层兜底），"
-            + "已在类 Javadoc 与 core 契约注明；端点鉴权属扩展阶段。")
+    justification = "whitelist/rbacEnforcer 是 Spring 注入的单例服务；三个端点在访问白名单前均强制检查策略管理权限。")
 public class SandboxWhitelistController {
 
   private final SandboxWhitelist whitelist;
+  private final RbacEnforcer rbacEnforcer;
 
-  public SandboxWhitelistController(SandboxWhitelist whitelist) {
+  public SandboxWhitelistController(SandboxWhitelist whitelist, RbacEnforcer rbacEnforcer) {
     this.whitelist = whitelist;
+    this.rbacEnforcer = rbacEnforcer;
   }
 
-  /** 查询：一次返回三类白名单当前全部条目。 */
+  /** 查询：一次返回四类白名单当前全部条目。 */
   @GetMapping
-  public ApiResponse<Map<String, List<String>>> list() {
+  public ApiResponse<Map<String, List<String>>> list(HttpServletRequest request) {
+    rbacEnforcer.requirePolicyManagement(request);
     Map<String, List<String>> all = new LinkedHashMap<>();
     for (Category category : Category.values()) {
       all.put(category.name().toLowerCase(Locale.ROOT), whitelist.list(category));
@@ -54,7 +55,10 @@ public class SandboxWhitelistController {
   /** 增加：向某类白名单加一条（幂等），返回是否新增及该类最新全量。 */
   @PostMapping("/{category}")
   public ApiResponse<WhitelistChange> add(
-      @PathVariable String category, @RequestBody(required = false) WhitelistEntryRequest body) {
+      @PathVariable String category,
+      @RequestBody(required = false) WhitelistEntryRequest body,
+      HttpServletRequest request) {
+    rbacEnforcer.requirePolicyManagement(request);
     Category parsed = parseCategory(category);
     String value = requireValue(body);
     boolean changed = whitelist.add(parsed, value);
@@ -66,7 +70,8 @@ public class SandboxWhitelistController {
   /** 删除：从某类白名单删一条，返回是否命中及该类最新全量。 */
   @DeleteMapping("/{category}")
   public ApiResponse<WhitelistChange> remove(
-      @PathVariable String category, @RequestParam String value) {
+      @PathVariable String category, @RequestParam String value, HttpServletRequest request) {
+    rbacEnforcer.requirePolicyManagement(request);
     Category parsed = parseCategory(category);
     if (value == null || value.isBlank()) {
       throw new IllegalArgumentException("删除白名单需提供 value 查询参数");

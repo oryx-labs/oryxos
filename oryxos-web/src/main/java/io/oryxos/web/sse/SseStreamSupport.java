@@ -2,6 +2,7 @@ package io.oryxos.web.sse;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.oryxos.core.agent.AgentTimeoutException;
 import io.oryxos.core.agent.StreamListener;
 import io.oryxos.core.agent.TraceContext;
 import io.oryxos.web.config.WebSseProperties;
@@ -68,8 +69,10 @@ public class SseStreamSupport {
         }
         writer.event("done", json(done));
       } catch (RuntimeException e) {
-        // 流已开始（HTTP 已 200），失败只能以 error 事件表达（FR-009 分层）；信息可读、不带堆栈
-        writer.event("error", json(Map.of("code", 500, "message", safeMessage(e))));
+        // 流已开始（HTTP 已 200），失败只能以 error 事件表达（FR-009 分层）；信息可读、不带堆栈。
+        // 整体超时沿用 HTTP 口径 504，客户端可据此区分「超时」与普通失败。
+        int code = e instanceof AgentTimeoutException ? 504 : 500;
+        writer.event("error", json(Map.of("code", code, "message", safeMessage(e))));
       }
     } catch (IOException e) {
       // 响应输出流都拿不到：流从未建立，交给容器/全局兜底

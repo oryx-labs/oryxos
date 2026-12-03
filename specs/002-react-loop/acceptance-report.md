@@ -1,6 +1,8 @@
 # 第17节验收报告：ReAct 循环——Agent 的大脑
 
-**日期**: 2026-07-10 | **分支**: `class-17` | **任务**: 28/28 完成（tasks.md 全勾）
+**历史验收日期**: 2026-07-10 | **当前技术基线校正**: 2026-10-10 | **分支**: `class-17` | **任务**: 原 28/28 完成（取消/超时增量另行验收）
+
+> 本报告保留原第 17 节完成证据；当前实现基线以根 `pom.xml`（Spring Boot 4.1.1、Spring AI 2.0.1）及 Flyway SQLite/PostgreSQL 双迁移目录为准。下文提及的早期手工 schema 测试仅为历史证据，不是后续实现路径。
 
 ## 六项证据 DoD
 
@@ -14,7 +16,7 @@ PromptBuilderTest             6/6   (oryxos-core，Clock.fixed 钉日期时间�
 ToolExecutorTest              5/5   (oryxos-core)
 AgentServiceTest              5/5   (oryxos-core)
 ContextLoaderTest             4/4   (oryxos-core，@TempDir + ListAppender)
-ToolInvocationRepositoryTest  3/3   (oryxos-storage，@DataJpaTest + 手工 schema.sql + SQLite)
+ToolInvocationRepositoryTest  3/3   (oryxos-storage，@DataJpaTest + SQLite；当前存储结构改由 Flyway 双轨迁移维护)
 —— 16 节回归：ProfileLoaderTest 6 + ProviderServiceTest 7 + ProvidersPropertiesTest 4
    + ToolSchemaAdapterTest 3 + LlmCallRepositoryTest 3 = 23 全绿，断言零改动
 ```
@@ -32,9 +34,9 @@ ToolInvocationRepositoryTest  3/3   (oryxos-storage，@DataJpaTest + 手工 sche
 
 ### 3. 交付物存在性核对 ✅
 
-- 代码（oryxos-core）：`ReActLoop`（`run(Session, String, Profile)` 签名逐字，强制收尾字面量"达到最大轮数，已停止"）/`PromptBuilder`（四段拼接 + 日期时间行 + 截断）/`ToolExecutor`（唯一执行路径，沙箱检查位注释注明 24 节接线）/`AgentService`（`process(Session, String)`，set→try→finally clear）/`ProfileContext`（remove() 防泄漏）/`ContextLoader`（无缓存、Skill 缺失报错、Bootstrap 缺失 WARN）
+- 代码（oryxos-core）：`ReActLoop`（`run(Session, String, Profile)` 签名逐字，强制收尾字面量"达到最大轮数，已停止"）/`PromptBuilder`（四段拼接 + 日期时间行 + 截断）/`ToolExecutor`（唯一执行路径，沙箱检查位注释注明 24 节接线）/`AgentService`（`process(Session, String)`，set→try→finally clear）/`ProfileContext`（remove() 防泄漏）/`ContextLoader`（无缓存；只渐进注入 Skill 名称、描述、读取路径；Bootstrap 缺失 WARN）
 - 存储（oryxos-storage）：`ToolInvocation` 实体 + `ToolInvocationRepository` + `JpaToolInvocationAuditor`（自吞异常记 ERROR）
-- 表：`tool_invocations` 手工 `schema.sql`（success BOOLEAN NOT NULL / error_message / idx_tool_invocations_session）
+- 表：`tool_invocations` 由 Flyway SQLite/PostgreSQL 双轨迁移维护（success / error_message / idx_tool_invocations_session；后续增量将补 timeout 审计字段）
 - 约定：最大轮数默认 10、截断默认 20（16 节 Settings 默认值，测试断言按 Profile 配置生效）、prompt 末尾日期时间行
 - 停点确认过的清单外项：前向最小 `Session`/`Message`/`SessionManager`（TechSol §10 出处，18 节补全）、`ToolInvocationAuditor` 接口、`ToolInvocationRepositoryTest`
 

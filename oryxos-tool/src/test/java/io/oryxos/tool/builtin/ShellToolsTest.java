@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.oryxos.core.agent.ProfileContext;
+import io.oryxos.core.agent.RunOutputContext;
+import io.oryxos.core.profile.Profile;
 import io.oryxos.tool.sandbox.FileSandboxProperties;
 import io.oryxos.tool.sandbox.HttpSandboxProperties;
 import io.oryxos.tool.sandbox.PermissiveSandbox;
@@ -17,6 +20,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -105,6 +110,93 @@ class ShellToolsTest {
         new ShellTools(
             new PermissiveSandbox(), new io.oryxos.tool.sandbox.LocalProcessStarter(), storage);
     assertThrows(IllegalStateException.class, () -> tools.shell("echo", List.of("hello")));
+  }
+
+  @Test
+  @DisplayName("解释器脚本_只允许当前 Agent 自己 scripts 目录下的相对路径")
+  void interpreterRunsScriptInsideCurrentAgentScripts(@org.junit.jupiter.api.io.TempDir Path root)
+      throws Exception {
+    Path scripts = Files.createDirectories(root.resolve("agents/ops/scripts"));
+    Path script = Files.writeString(scripts.resolve("reconcile.sh"), "echo ok");
+    AtomicReference<List<String>> started = new AtomicReference<>();
+    ShellTools tools = managedShell(root, started);
+    ProfileContext.set(agent("ops"));
+    try (var ignored = RunOutputContext.open("ops")) {
+      tools.shell("sh", List.of("reconcile.sh"));
+      assertEquals(List.of("sh", script.toAbsolutePath().normalize().toString()), started.get());
+      tools.shell("sh", List.of("scripts/reconcile.sh"));
+    } finally {
+      ProfileContext.clear();
+    }
+
+    assertEquals(List.of("sh", script.toAbsolutePath().normalize().toString()), started.get());
+  }
+
+  @Test
+  @DisplayName("解释器脚本_其他 Agent 的 scripts 目录同样拒绝")
+  void interpreterRejectsAnotherAgentsScript(@org.junit.jupiter.api.io.TempDir Path root)
+      throws Exception {
+    Path scripts = Files.createDirectories(root.resolve("agents/other/scripts"));
+    Path script = Files.writeString(scripts.resolve("x.sh"), "echo x");
+    AtomicReference<List<String>> started = new AtomicReference<>();
+    ShellTools tools = managedShell(root, started);
+    ProfileContext.set(agent("ops"));
+    try {
+      assertThrows(
+          SandboxViolationException.class, () -> tools.shell("sh", List.of(script.toString())));
+    } finally {
+      ProfileContext.clear();
+    }
+    org.junit.jupiter.api.Assertions.assertNull(started.get());
+  }
+
+  @Test
+  @DisplayName("解释器脚本_../ 越界到 Agent 目录其他位置被拒绝")
+  void interpreterRejectsTraversalOutsideScripts(@org.junit.jupiter.api.io.TempDir Path root)
+      throws Exception {
+    Files.createDirectories(root.resolve("agents/ops/scripts"));
+    Files.writeString(root.resolve("agents/ops/outside.sh"), "echo outside");
+    AtomicReference<List<String>> started = new AtomicReference<>();
+    ShellTools tools = managedShell(root, started);
+    ProfileContext.set(agent("ops"));
+    try {
+      assertThrows(
+          SandboxViolationException.class, () -> tools.shell("sh", List.of("../outside.sh")));
+    } finally {
+      ProfileContext.clear();
+    }
+    org.junit.jupiter.api.Assertions.assertNull(started.get());
+  }
+
+  @Test
+  @DisplayName("解释器内联代码_-c 被拒绝_不经过脚本目录")
+  void interpreterRejectsInlineCode(@org.junit.jupiter.api.io.TempDir Path root) throws Exception {
+    AtomicReference<List<String>> started = new AtomicReference<>();
+    ShellTools tools = managedShell(root, started);
+    ProfileContext.set(agent("ops"));
+    try {
+      assertThrows(
+          SandboxViolationException.class,
+          () -> tools.shell("sh", List.of("-c", "echo should-not-run")));
+    } finally {
+      ProfileContext.clear();
+    }
+    org.junit.jupiter.api.Assertions.assertNull(started.get());
+  }
+
+  @Test
+  @DisplayName("非解释器不受脚本目录约束")
+  void nonInterpreterIsNotBoundToAgentScripts(@org.junit.jupiter.api.io.TempDir Path root)
+      throws Exception {
+    AtomicReference<List<String>> started = new AtomicReference<>();
+    ShellTools tools = managedShell(root, started);
+    ProfileContext.set(agent("ops"));
+    try (var ignored = RunOutputContext.open("ops")) {
+      assertTrue(tools.shell("echo", List.of("hi")).startsWith("ok"));
+    } finally {
+      ProfileContext.clear();
+    }
+    assertEquals(List.of("echo", "hi"), started.get());
   }
 
   @Test
@@ -271,6 +363,52 @@ class ShellToolsTest {
 
   private static ShellTools shellTools(Process process) {
     return new ShellTools(new PermissiveSandbox(), Duration.ofSeconds(1), command -> process);
+  }
+
+  private static ShellTools managedShell(Path root, AtomicReference<List<String>> started)
+      throws Exception {
+    var storage = new io.oryxos.core.workspace.LocalWorkspaceStorageProvider().open(root, null);
+    return new ShellTools(
+        new PermissiveSandbox(),
+        Duration.ofSeconds(1),
+        new RecordingStarter(started),
+        Charset.defaultCharset(),
+        storage);
+  }
+
+  /** 托管模式会调用带 cwd 的 start 重载；记录最终 argv 供断言。 */
+  private static final class RecordingStarter implements io.oryxos.tool.sandbox.ProcessStarter {
+    private final AtomicReference<List<String>> started;
+
+    private RecordingStarter(AtomicReference<List<String>> started) {
+      this.started = started;
+    }
+
+    @Override
+    public Process start(List<String> command) {
+      started.set(command);
+      return new StubProcess(true, "ok", "", 0);
+    }
+
+    @Override
+    public Process start(List<String> command, Path workingDirectory) {
+      return start(command);
+    }
+  }
+
+  private static Profile agent(String name) {
+    return new Profile(
+        name,
+        "",
+        null,
+        new Profile.ProviderRef("p", "m", null),
+        List.of("shell"),
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(),
+        Profile.Settings.defaults());
   }
 
   /** 用最小进程替身隔离操作系统进程，断言 ShellTools 自己的参数与生命周期逻辑。 */

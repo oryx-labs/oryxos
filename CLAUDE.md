@@ -24,7 +24,7 @@ OryxOS 是用 Java 实现的面向企业场景的 **Distributed AI Agent OS**。
 
 ---
 
-## 模块结构（14 个）
+## 模块结构（29 个）
 
 ```
 oryxos/
@@ -54,6 +54,21 @@ oryxos/
 │                        #   DingTalkEventNormalizer（@ 判定/剥离）、DingTalkMessageSender（分段+沙箱）、
 │                        #   断线自动重连（对齐企微）
 │                        #   （入站渠道契约与共享编排在 oryxos-core/channel/，依赖倒置）
+├── oryxos-channel-slack # Slack 入站渠道：Socket Mode 长连接、事件规范化、分段发送、进度流
+├── oryxos-channel-telegram # Telegram 入站渠道：Bot API 事件规范化与消息发送
+├── oryxos-channel-discord # Discord 入站渠道：Gateway 长连接、断线分类、媒体解析
+├── oryxos-channel-teams # Microsoft Teams 入站渠道：事件规范化与消息发送
+├── oryxos-channel-gchat # Google Chat 入站渠道：事件规范化与消息发送
+├── oryxos-channel-matrix # Matrix 入站渠道：直聊房间映射、媒体解析、消息发送
+├── oryxos-channel-mattermost # Mattermost 入站渠道：事件规范化、媒体解析、消息发送
+├── oryxos-channel-qq    # QQ 机器人渠道：Gateway 长连接、AccessToken、断线分类
+├── oryxos-channel-whatsapp # WhatsApp Cloud API 入站渠道：事件规范化与消息发送
+├── oryxos-channel-weixin # 微信（iLink）渠道：AES 媒体、上下文 token、事件规范化
+├── oryxos-channel-weixin-kf # 微信客服渠道：回调加解密、同步游标、回复会话
+├── oryxos-channel-weixin-mini # 微信小程序渠道：回调加解密、AccessToken、回复会话
+├── oryxos-channel-weixin-mp # 微信公众号渠道：回调加解密、AccessToken、回复会话
+├── oryxos-channel-alipay # 支付宝渠道：RSA2 验签、回调 XML、回复会话
+├── oryxos-channel-douyin # 抖音渠道：Webhook 验签、事件规范化、回复会话
 ├── oryxos-web           # 能力五：WebServer、ApiController、GlobalExceptionHandler、
 │                        #   OpenAPI
 ├── oryxos-storage       # 持久化：SQLite、SessionRepository、
@@ -62,9 +77,9 @@ oryxos/
 └── oryxos-boot          # Spring Boot 启动模块：主类、自动配置、依赖聚合
 ```
 
-模块之间通过接口解耦。新增 Channel 或 Tool 只加新模块，不改 `oryxos-core`。
+模块之间通过接口解耦。新增 Channel 或 Tool 只加新模块，不改 `oryxos-core`。所有 IM 渠道复用 `oryxos-core/channel/` 的入站契约与共享编排（依赖倒置）。
 
-**模块结构可按需演进**（宪法 v1.1.0）：模块划分跟随 Agent 的能力域，不锁死上面 9 个——可以新建模块（比如把沙箱独立为 `oryxos-sandbox`）或调整模块边界。新建/改名必须在对应特性的 plan 里声明理由，并同步更新本表与 `docs/TechnicalSolution.md` §10。跨模块契约（接口 + 值对象）放 `oryxos-core`，由下游模块实现（依赖倒置），禁止模块间循环依赖。
+**模块结构可按需演进**（宪法 v1.1.0）：模块划分跟随 Agent 的能力域，不锁死当前 29 个——可以新建模块（比如把沙箱独立为 `oryxos-sandbox`）或调整模块边界。新建/改名必须在对应特性的 plan 里声明理由，并同步更新本表与 `docs/TechnicalSolution.md` §10。跨模块契约（接口 + 值对象）放 `oryxos-core`，由下游模块实现（依赖倒置），禁止模块间循环依赖。
 
 ---
 

@@ -1739,11 +1739,14 @@ public class OryxOsRuntime {
       ReActLoop reActLoop,
       SessionManager sessionManager,
       io.oryxos.core.cluster.TurnCoordinator turnCoordinator,
-      io.oryxos.core.metrics.SpanRecorder spanRecorder) {
+      io.oryxos.core.metrics.SpanRecorder spanRecorder,
+      @org.springframework.beans.factory.annotation.Value("${oryxos.agent.call-timeout:60s}")
+          java.time.Duration callTimeout) {
     // 026：单机档 NOOP（零协调开销）、集群档 DB 租约——按 oryxos.cluster.enabled 装配
     AgentService service =
         new AgentService(profileRegistry, reActLoop, sessionManager, turnCoordinator);
     service.setSpanRecorder(spanRecorder); // 039：turn 根 span（未配 otel.endpoint 时为 NOOP）
+    service.setCallTimeout(callTimeout); // A6：一次 Agent 调用整体时限（0 = 关闭）
     return service;
   }
 
