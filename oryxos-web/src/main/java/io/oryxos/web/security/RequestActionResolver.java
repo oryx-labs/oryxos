@@ -20,6 +20,11 @@ import org.springframework.http.HttpMethod;
  *
  * <p>相对契约初稿的补登记（路由盘点）：{@code /api/v2/schedules/**} 与 v1 调度同档；{@code POST /api/v1} （Alipay
  * 截断网关）按入站渠道同口径只认证不裁决——否则 RBAC 一开即打挂支付宝回调。
+ *
+ * <p>路由盘点的第二批：{@code /api/v1/capabilities} 与 {@code /api/v1/routing}（只读目录）、{@code
+ * /api/v1/evals}（审计两表，与 /audit 同档）、{@code /api/v1/flows} 与 {@code /api/v1/team-tasks}（写方法按
+ * RUN_AGENT）。这五个前缀此前从未登记，{@code oryxos.web.rbac.enabled=true} 时会被 039 SC-005 的启动检查拒绝 —— 其中 {@code
+ * team-tasks} 带 {@code @ConditionalOnProperty}，只在开关打开时才注册，因此最难在人工盘点上被看见。
  */
 public final class RequestActionResolver {
 
@@ -38,6 +43,8 @@ public final class RequestActionResolver {
   private static final String PATH_ACTUATOR = "/actuator";
 
   private static final String PATH_ACTUATOR_HEALTH = "/actuator/health";
+
+  private static final String PATH_API_V1_A2A = "/api/v1/a2a";
 
   private static final String PATH_CHANNELS_INBOUND = "/api/v1/channels/inbound";
 
@@ -82,6 +89,18 @@ public final class RequestActionResolver {
   private static final String PATH_PROVIDERS = "/api/v1/providers";
 
   private static final String PATH_PRICING = "/api/v1/pricing";
+
+  private static final String PATH_COST = "/api/v1/cost";
+
+  private static final String PATH_CAPABILITIES = "/api/v1/capabilities";
+
+  private static final String PATH_FLOWS = "/api/v1/flows";
+
+  private static final String PATH_EVALS = "/api/v1/evals";
+
+  private static final String PATH_ROUTING = "/api/v1/routing";
+
+  private static final String PATH_TEAM_TASKS = "/api/v1/team-tasks";
 
   private static final String PATH_PROFILES = "/api/v1/profiles";
 
@@ -149,6 +168,12 @@ public final class RequestActionResolver {
       return Resolution.of(
           Action.RUN_AGENT, ResourceRef.agent(segmentAfter(p, PATH_AGENTS_PREFIX)));
     }
+    // A2A JSON-RPC: a peer drives an Agent turn through message/send, the same capability as
+    // POST /api/v1/agents/{name}/invoke. The Agent is named in the request body, so the resource
+    // is unqualified — as it is for personas and schedules.
+    if (isUnder(p, PATH_API_V1_A2A)) {
+      return Resolution.of(Action.RUN_AGENT, ResourceRef.agent(null));
+    }
     if (isUnder(p, PATH_SESSIONS) || isUnder(p, PATH_RUNS)) {
       return Resolution.of(Action.MANAGE_SESSIONS, ResourceRef.session(null));
     }
@@ -179,14 +204,30 @@ public final class RequestActionResolver {
     if (isUnder(p, PATH_TOOL_POLICY) || isUnder(p, PATH_SANDBOX) || isUnder(p, PATH_APPROVALS)) {
       return Resolution.of(Action.MANAGE_POLICIES, ResourceRef.policy());
     }
+    // 审计面（llm_calls / tool_invocations）现有 handler 全是只读查询：GET/HEAD 为 READ_AUDIT，
+    // 其余方法保持未登记（fail-closed），与 /api/v1/cost 同款。只按前缀登记会让将来加在审计前缀下的写端点
+    // 静默继承 VIEWER 可用的 READ_AUDIT；未登记的写端点则先被启动期覆盖闸（RbacEndpointCoverageCheck）拦下，
+    // 必须显式登记到更严的动作。
     if (isUnder(p, PATH_AUDIT)) {
-      return Resolution.of(Action.READ_AUDIT, ResourceRef.audit());
+      if (isRead(m)) {
+        return Resolution.of(Action.READ_AUDIT, ResourceRef.audit());
+      }
+      return null;
     }
     if (isUnder(p, PATH_WORKSPACE)) {
       return readOrManage(m, Action.MANAGE_WORKSPACE, ResourceRef.workspace());
     }
     if (isUnder(p, PATH_PROVIDERS) || isUnder(p, PATH_PRICING)) {
       return readOrManage(m, Action.MANAGE_WORKSPACE, ResourceRef.workspace());
+    }
+    // 成本看板（053）：全部只读查询，VIEWER 可读（READ_WORKSPACE）；非读方法拒绝。
+    // 前缀登记覆盖现有 /attribution、/runs/*/reconcile 与新增 /daily、/tool-usage、/facets，
+    // 避免 fail-closed 下未登记路径被 403。
+    if (isUnder(p, PATH_COST)) {
+      if (isRead(m)) {
+        return Resolution.of(Action.READ_WORKSPACE, ResourceRef.workspace());
+      }
+      return null;
     }
     if (isReadWorkspaceExactOrUnder(p)) {
       if (isRead(m)) {
@@ -200,6 +241,30 @@ public final class RequestActionResolver {
         || isUnder(p, PATH_IDENTITY_MAPPINGS)
         || isUserTeamsPath(p)) {
       return Resolution.of(Action.MANAGE_MEMBERS, ResourceRef.member(null));
+    }
+    // 039 SC-005 覆盖补登记：capabilities / routing / evals / flows 四个控制器一直无条件注册，
+    // team-tasks 则由 @ConditionalOnProperty(oryxos.task.team.enabled) 开关控制 —— 五个前缀都从未登记进本表，
+    // 于是 oryxos.web.rbac.enabled=true 时 RbacEndpointCoverageCheck 在启动期直接抛异常（fail-closed 兜不住启动）。
+    // team-tasks 那三个尤其隐蔽：默认部署下它根本不注册，"打开 team tasks + 打开 RBAC"才会撞上。
+    // 分档：capabilities 与 routing 是只读目录，非读方法保持未登记（继续 fail-closed）；evals 读的是审计两表
+    // （llm_calls / tool_invocations），与 /audit 同口径——只读方法才登记，非读保持未登记；flows/generate 与
+    // team-tasks 的写方法会驱动模型/Agent 真干活，按 RUN_AGENT（VIEWER 不该能触发）。
+    if (isUnder(p, PATH_CAPABILITIES) || isUnder(p, PATH_ROUTING)) {
+      if (isRead(m)) {
+        return Resolution.of(Action.READ_WORKSPACE, ResourceRef.workspace());
+      }
+      return null;
+    }
+    // evals 与 /audit 同一张审计面：现有 handler 全为只读导出，非读方法未登记 → 启动期覆盖闸拦下（fail-closed），
+    // 不会让将来加在 /api/v1/evals 下的写端点继承 VIEWER 可用的 READ_AUDIT。
+    if (isUnder(p, PATH_EVALS)) {
+      if (isRead(m)) {
+        return Resolution.of(Action.READ_AUDIT, ResourceRef.audit());
+      }
+      return null;
+    }
+    if (isUnder(p, PATH_FLOWS) || isUnder(p, PATH_TEAM_TASKS)) {
+      return readOrManage(m, Action.RUN_AGENT, ResourceRef.agent(null));
     }
     // 未登记：fail-closed
     return null;

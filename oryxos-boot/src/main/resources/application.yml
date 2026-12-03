@@ -125,9 +125,6 @@ oryxos:
     engine-enabled: false
     compensation-enabled: false
     default-max-retries: 0
-    policy-version: "1"
-    default-ttl-seconds: 3600
-    default-approvers: []
     # rules:
     #   - id: shell-global
     #     action-types: [SHELL]
@@ -168,17 +165,6 @@ oryxos:
     # latency-model:
     #   provider: cheap
     #   model: flash
-  # 048 / #472：Agent/Skill/Prompt/Flow 评测与回归门禁。默认关=零行为变化；
-  # CI/发布可用 scripts/eval-regression-gate.sh；开启 gate-enabled 后调用方可比对基线阻断发布。
-  eval:
-    gate-enabled: false
-    min-success-rate: 0.80
-    min-tool-accuracy: 0.80
-    min-citation-quality: 0.70
-    max-latency-ms-avg: 10000
-    max-cost-micros-total: 5000000
-    max-rate-regression: 0.05
-    max-latency-regression-ms: 2000
   # 管理台 Basic Auth（012-web-auth）。默认关=假设内网现状不变（SC-001）；
   # 开启后 /admin/** 需账密，/api/v1/** 不受影响（REST 不做 Basic Auth）。
   # 开启前先 oryxos user add <username> 建账号，否则启动阻断（FR-006）。
