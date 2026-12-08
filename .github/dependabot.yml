@@ -29,6 +29,10 @@ updates:
         versions: ["7.28.0"]
       - dependency-name: "net.sourceforge.pmd:pmd-java"
         versions: ["7.28.0"]
+      # Spotless 3.12.0 changes the Google Java Format defaults and reformats
+      # 168 files; keep formatting churn out of the dependency group.
+      - dependency-name: "com.diffplug.spotless:spotless-maven-plugin"
+        versions: ["3.12.0"]
 
   - package-ecosystem: github-actions
     directory: /
