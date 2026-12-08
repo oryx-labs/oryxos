@@ -33,6 +33,12 @@ updates:
       # 168 files; keep formatting churn out of the dependency group.
       - dependency-name: "com.diffplug.spotless:spotless-maven-plugin"
         versions: ["3.12.0"]
+      # Boot 4.2 moves EnvironmentPostProcessor and changes MockMvc PATCH
+      # handling; migration is reviewed separately from routine library bumps.
+      - dependency-name: "org.springframework.boot:spring-boot-starter-parent"
+        versions: ["4.2.0"]
+      - dependency-name: "org.springframework.ai:spring-ai-bom"
+        versions: ["2.1.0"]
 
   - package-ecosystem: github-actions
     directory: /
