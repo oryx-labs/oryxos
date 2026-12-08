@@ -260,4 +260,17 @@
         <cve>CVE-2026-116803</cve>
         <cve>CVE-2026-116804</cve>
     </suppress>
+    <suppress until="2027-03-01Z">
+        <notes><![CDATA[
+        CVE-2026-144292 / CVE-2026-140391 affect DOMPurify 3.4.17, which
+        swagger-ui-dist 5.36.0 still vendors. OryxOS ships Springdoc/Swagger UI
+        disabled by default (springdoc.swagger-ui.enabled=false), so the affected
+        bundle is not reachable unless an operator explicitly enables local API
+        docs. The admin frontend is rebuilt with DOMPurify 3.5.1. Remove this
+        suppression when swagger-ui-dist ships a fixed DOMPurify.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
+        <cve>CVE-2026-144292</cve>
+        <cve>CVE-2026-140391</cve>
+    </suppress>
 </suppressions>
