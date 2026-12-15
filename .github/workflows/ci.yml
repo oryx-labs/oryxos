@@ -114,7 +114,7 @@ jobs:
       # #453：PR / Checks 上展示 Surefire（及 Failsafe 若存在）JUnit XML
       - name: Publish Surefire / Failsafe test report
         if: always()
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: Surefire Tests
           # TEST-*.xml 避免匹配 failsafe-summary.xml（非 JUnit）
@@ -259,7 +259,7 @@ jobs:
           exit-code: '0'
           skip-setup-trivy: true
       - name: Upload Trivy SARIF to code scanning
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         continue-on-error: true
         with:
           sarif_file: trivy-results.sarif
@@ -351,7 +351,7 @@ jobs:
           -Dpmd.skip=true -Dspotbugs.skip=true
       - name: Publish integration test report
         if: always()
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: Integration Tests (*IT)
           path: "**/target/surefire-reports/TEST-*.xml"
