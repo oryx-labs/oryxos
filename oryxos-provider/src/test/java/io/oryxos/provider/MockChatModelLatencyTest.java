@@ -20,6 +20,9 @@ class MockChatModelLatencyTest {
   @Test
   @DisplayName("默认零时延：快速返回（现状零变化）")
   void defaultLatencyIsZero() {
+    // 第一次调用要付 Spring AI 类加载的冷启动成本（CI 上实测 250ms+），
+    // 先热身一次，再计时第二次调用，测的才是「默认不 sleep」。
+    new MockChatModel().call(new Prompt(List.of(new UserMessage("hi"))));
     long begin = System.nanoTime();
     new MockChatModel().call(new Prompt(List.of(new UserMessage("hi"))));
     assertThat((System.nanoTime() - begin) / 1_000_000).isLessThan(200);
