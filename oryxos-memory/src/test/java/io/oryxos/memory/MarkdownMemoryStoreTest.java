@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.oryxos.core.memory.MemoryScope;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -193,5 +195,38 @@ class MarkdownMemoryStoreTest {
     MarkdownMemoryStore memory = new MarkdownMemoryStore(root);
     IllegalStateException ex = assertThrows(IllegalStateException.class, memory::load);
     assertTrue(ex.getMessage().contains("10 MiB"));
+  }
+
+  @Test
+  @DisplayName("归档裁尾不劈开代理对_emoji 完整保留")
+  void archivalTruncationDoesNotSplitSurrogatePair() throws IOException {
+    // 构造让裁尾起点恰好落在 🔍（U+1F50D，UTF-16 两个码元）低代理项上的归档段：
+    // 总长 4101 码元，start = 4101 - 4000 = 101，正是低代理项下标。
+    // 修复前 substring(101) 会以孤立低代理项开头，序列化出的 JSON 非法，模型接口整包拒收。
+    String archive = "x".repeat(100) + "🔍" + "y".repeat(3999);
+    Path file = root.resolve("memory").resolve("MEMORY.md");
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, "## 核心记忆\n\n## 归档记忆\n" + archive);
+
+    String loaded = new MarkdownMemoryStore(root).load();
+
+    assertFalse(hasUnpairedSurrogate(loaded), "截断后不应出现孤立代理项");
+    assertTrue(loaded.contains("🔍"), "裁尾落在代理对中间时不能把 emoji 劈成半个");
+  }
+
+  /** 高代理项后面必须紧跟低代理项，否则就是会毒化 JSON 的孤立代理项。 */
+  private static boolean hasUnpairedSurrogate(String text) {
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(i + 1))) {
+          return true;
+        }
+        i++; // 成对，跳过低代理
+      } else if (Character.isLowSurrogate(c)) {
+        return true;
+      }
+    }
+    return false;
   }
 }
