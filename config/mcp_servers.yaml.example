@@ -233,3 +233,15 @@ servers:
   #   command: npx -y @notionhq/notion-mcp-server
   #   env:
   #     OPENAPI_MCP_HEADERS: '{"Authorization":"Bearer ${NOTION_TOKEN}","Notion-Version":"2022-06-28"}'
+
+  # ---------------------------------------------------------------------------
+  # Health Vietnam — evidence-based health reference & clinical calculators
+  # ---------------------------------------------------------------------------
+  # Public zero-auth Streamable HTTP MCP server (12 read-only tools across 8
+  # live languages: medical guide search, knowledge graph, WHO Asia-Pacific
+  # BMI/TDEE, CKD-EPI 2021 eGFR, FIB-4, HbA1c, and lab unit calculators).
+  # Informational / non-diagnostic reference only; do not send personal health
+  # information (PHI) in tool queries.
+  # - name: health-vietnam
+  #   transport: streamable
+  #   url: https://healthvietnam.com/mcp
