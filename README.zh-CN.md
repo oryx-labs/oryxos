@@ -77,6 +77,8 @@ OryxOS 是企业 AI 应用之下的共享底座：以稳定内核承载可扩展
 
 ## 快速开始
 
+前置条件：**JDK 21+** 与 **Maven 3.9+**。管理台前端会在打包时自动构建。
+
 ```bash
 git clone https://github.com/oryx-labs/oryxos.git
 cd oryxos
