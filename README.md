@@ -77,6 +77,8 @@ See the [Vision & Roadmap](docs/VisionAndRoadmap.md) for the evolving technical 
 
 ## Quick start
 
+Prerequisites: **JDK 21+** and **Maven 3.9+**. The admin console frontend is built automatically during packaging.
+
 ```bash
 git clone https://github.com/oryx-labs/oryxos.git
 cd oryxos
