@@ -173,7 +173,15 @@ public class MarkdownMemoryStore implements LongTermMemoryStore {
     if (archive.length() <= MAX_ARCHIVE_CHARS) {
       return archive;
     }
-    return archive.substring(archive.length() - MAX_ARCHIVE_CHARS);
+    int start = archive.length() - MAX_ARCHIVE_CHARS;
+    // 裁尾起点必须对齐 UTF-16 码点边界：若落在低代理项上，说明它的高代理项被切掉了，
+    // 结果会以孤立代理项开头。Jackson 会把它序列化成非法 JSON（半个 UTF-16 转义），
+    // 模型接口整包拒收（400 lone surrogate），Agent 从此对任何输入都失败。
+    // 向前多保留一位即可保证 emoji 等非 BMP 字符完整。
+    if (start > 0 && Character.isLowSurrogate(archive.charAt(start))) {
+      start--;
+    }
+    return archive.substring(start);
   }
 
   private static String extractSection(String raw, String header) {
